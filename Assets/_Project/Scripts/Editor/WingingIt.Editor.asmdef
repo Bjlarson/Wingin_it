@@ -1,8 +1,9 @@
-{
+﻿{
     "name": "WingingIt.Editor",
     "rootNamespace": "WingingIt.Editor",
     "references": [
         "WingingIt.Runtime",
+        "Unity.Netcode.Runtime",
         "Unity.InputSystem",
         "Unity.Cinemachine",
         "UnityEngine.UI"

@@ -3,6 +3,8 @@
     "rootNamespace": "WingingIt",
     "references": [
         "Unity.InputSystem",
+        "Unity.Netcode.Runtime",
+        "Unity.Networking.Transport",
         "Unity.Cinemachine",
         "UnityEngine.UI",
         "Unity.RenderPipelines.Universal.Runtime",

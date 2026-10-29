@@ -54,7 +54,7 @@ namespace WingingIt.Flight
     /// and takes off again by pitching up at flying speed.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
-    public class PlaneController : MonoBehaviour
+    public partial class PlaneController : MonoBehaviour
     {
         /// <summary>Flare drag fades out by this × the stall speed.</summary>
         const float FlareSpeedFactor = 1.6f;
@@ -355,10 +355,16 @@ namespace WingingIt.Flight
 
         void FixedUpdate()
         {
+            if (Role != SimRole.Interpolated)
+                Step(Time.fixedDeltaTime);
+        }
+
+        /// <summary>One simulation step from the current input: FixedUpdate's, or a replayed one (<see cref="Replay"/>).</summary>
+        void Step(float dt)
+        {
             if (!IsAlive || stats == null)
                 return;
 
-            float dt = Time.fixedDeltaTime;
             _simTime += dt;
             FlightInput input = ApplyBoundary(_input, dt);
             if (!IsAlive)
@@ -693,7 +699,7 @@ namespace WingingIt.Flight
                     return true;
 
                 case TouchdownResult.Bounced:
-                    if (bounceDamage > 0f)
+                    if (bounceDamage > 0f && Role == SimRole.Authority)
                         _health.ApplyDamage(PlanePartType.Body, bounceDamage, ground.point, this);
                     // Nose up and a little upward speed: the plane hops, then settles back for another try.
                     _rotation = Quaternion.AngleAxis(pitch - landingRules.bouncePitch, right) * _rotation;
@@ -736,7 +742,8 @@ namespace WingingIt.Flight
         {
             LastTouchdown = info;
             HasTouchedDown = true;
-            TouchedDown?.Invoke(this, info);
+            if (!_replaying)
+                TouchedDown?.Invoke(this, info);
         }
 
         /// <summary>
@@ -870,6 +877,10 @@ namespace WingingIt.Flight
                     _velocity = Vector3.zero;
                     return true;
                 }
+                // A ram, a lost part or a crash is the server's call. Fly on until it says which: a clipped wing flies on
+                // there too, and a crash comes back as a death within a few frames.
+                if (Role != SimRole.Authority)
+                    return false;
 
                 // With ram damage on, another plane is a ram, not a crash: both take damage, then pass through each other.
                 if (TryRam(solid.Value, direction))
@@ -901,7 +912,7 @@ namespace WingingIt.Flight
             {
                 if (hit.collider.isTrigger)
                 {
-                    if (hit.collider.TryGetComponent(out RingGate gate))
+                    if (Role == SimRole.Authority && hit.collider.TryGetComponent(out RingGate gate))
                         gate.OnPlanePassed(this);
                     continue;
                 }
@@ -1054,7 +1065,7 @@ namespace WingingIt.Flight
         /// <summary>Destroys the plane at <paramref name="point"/>. Every death goes through here; respawning is up to <see cref="PlaneRespawner"/>.</summary>
         public void Crash(Vector3 point, DeathCause cause = DeathCause.Collision)
         {
-            if (!IsAlive)
+            if (!IsAlive || (Role != SimRole.Authority && !_networkDeath))
                 return;
             IsAlive = false;
             LastDeathCause = cause;

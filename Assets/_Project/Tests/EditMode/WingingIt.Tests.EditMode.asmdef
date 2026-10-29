@@ -1,8 +1,9 @@
-{
+﻿{
     "name": "WingingIt.Tests.EditMode",
     "rootNamespace": "WingingIt.Tests",
     "references": [
         "WingingIt.Runtime",
+        "Unity.Netcode.Runtime",
         "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
