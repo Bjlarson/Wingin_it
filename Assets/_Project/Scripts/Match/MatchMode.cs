@@ -322,6 +322,13 @@ namespace WingingIt.Match
             HoldingAllTime = 0f;
         }
 
+        /// <summary>A network client's copy: who holds every field and for how long, as the server's mode has it.</summary>
+        public void SetServerHolding(int team, float seconds)
+        {
+            HoldingAll = team;
+            HoldingAllTime = team != FieldBoard.Neutral ? seconds : 0f;
+        }
+
         /// <summary>The capture fields <paramref name="team"/> owns.</summary>
         public int FieldsHeld(int team)
         {

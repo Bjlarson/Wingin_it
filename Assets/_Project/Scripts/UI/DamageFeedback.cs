@@ -49,6 +49,13 @@ namespace WingingIt.UI
         /// <summary>How many warning tones have played. For tests.</summary>
         public int WarningTones { get; private set; }
 
+        public void Configure(PlaneController target, PlaneHealth targetHealth, PlayerFlightInput input)
+        {
+            plane = target;
+            health = targetHealth;
+            player = input;
+        }
+
         void Awake()
         {
             useGUILayout = false; // no GUILayout here: skips IMGUI's layout pass

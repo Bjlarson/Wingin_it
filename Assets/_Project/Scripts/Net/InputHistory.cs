@@ -18,6 +18,8 @@ namespace WingingIt.Net
             /// <summary>When it was sent (realtime s), for measuring how long the server takes to answer.</summary>
             public double SentAt;
             public PlaneState Predicted;
+            /// <summary>The ammo the prediction had after it, to correct by what the server's differs.</summary>
+            public PackedOrdnance PredictedOrdnance;
             public bool HasPredicted;
         }
 
@@ -39,15 +41,30 @@ namespace WingingIt.Net
         }
 
         /// <summary>Records what the prediction reached after input <paramref name="seq"/>.</summary>
-        public void SetPredicted(uint seq, in PlaneState state)
+        public void SetPredicted(uint seq, in PlaneState state, in PackedOrdnance ordnance = default)
         {
             int i = IndexOf(seq);
             if (i < 0)
                 return;
             var e = _entries[i];
             e.Predicted = state;
+            e.PredictedOrdnance = ordnance;
             e.HasPredicted = true;
             _entries[i] = e;
+        }
+
+        /// <summary>
+        /// Shifts the predicted <paramref name="kind"/> ammo of every entry by <paramref name="delta"/>: the server has
+        /// corrected it, so the predictions after the one it acknowledged were off by as much.
+        /// </summary>
+        public void CorrectAmmo(WeaponKind kind, int delta)
+        {
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                var e = _entries[i];
+                e.PredictedOrdnance = e.PredictedOrdnance.WithAmmo(kind, e.PredictedOrdnance.Ammo(kind) + delta);
+                _entries[i] = e;
+            }
         }
 
         public bool TryGet(uint seq, out Entry entry)

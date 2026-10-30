@@ -14,6 +14,9 @@ namespace WingingIt.World
     /// its own team. A home field's guns can't be destroyed. A gun with its own <see cref="GroundTarget"/> is a capture
     /// field's light AA (<see cref="FieldDefenses"/>): it fires only while it's intact, its field is owned and the
     /// field's tower stands. Any other gun on a non-home field sits idle.
+    /// On a network client the server aims and fires every gun (<see cref="ServerDriven"/>): the gun here turns toward the
+    /// server's aim and fires while the server's does, for show only, and bursts on a plane only where the server's shell
+    /// did (<see cref="ShowServerHit"/>).
     /// </summary>
     [DefaultExecutionOrder(10)] // after PlaneController, so it aims at this step's pose
     public class AAGun : MonoBehaviour
@@ -65,8 +68,13 @@ namespace WingingIt.World
         int _nextBarrel;
         Vector3[] _barrelRest;
         float[] _recoil;
+        Vector3 _serverAim;
+        bool _serverFiring;
 
         public static IReadOnlyList<AAGun> All => s_all;
+
+        /// <summary>On a network client: the server aims and fires this gun (<see cref="ApplyServerState"/>); it only shows that here.</summary>
+        public bool ServerDriven { get; set; }
 
         /// <summary>Dev only: this plane is treated as an enemy by every AA gun, even its own team's (dev key J).</summary>
         public static PlaneController DevHostilePlane { get; set; }
@@ -154,6 +162,16 @@ namespace WingingIt.World
                 Destroy(_tracerRoot.gameObject);
         }
 
+        /// <summary>A server-driven gun: where the server's barrels point and whether they're firing.</summary>
+        public void ApplyServerState(Vector3 aimDirection, bool firing)
+        {
+            _serverAim = aimDirection;
+            _serverFiring = firing;
+        }
+
+        /// <summary>A server-driven gun: one of the server's shells burst on a plane at <paramref name="point"/> (as drawn here).</summary>
+        public void ShowServerHit(Vector3 point) => Vfx.Play(VfxKind.FlakBurst, point);
+
         /// <summary>Whether this gun would shoot at <paramref name="plane"/> right now (ignores line of sight).</summary>
         public bool IsHostileTo(PlaneController plane) =>
             plane != null && (plane == DevHostilePlane || AARules.IsHostile(Team, plane.Team));
@@ -170,6 +188,12 @@ namespace WingingIt.World
                 Target = null;
                 TrackTime = 0f;
                 IsFiring = false;
+                return;
+            }
+
+            if (ServerDriven)
+            {
+                FollowServer(s, dt);
                 return;
             }
 
@@ -201,7 +225,26 @@ namespace WingingIt.World
             TrackTime += dt;
             float error = Vector3.Angle(AimDirection, toLead);
             IsFiring = AARules.CanFire(TrackTime, error, s);
+            Shoot(s, dt);
+        }
 
+        /// <summary>
+        /// A server-driven gun's step: it swings toward the server's aim (twice as fast as it traverses, to catch up on
+        /// the updates' spacing) and fires while the server's does.
+        /// </summary>
+        void FollowServer(AAStats s, float dt)
+        {
+            Target = null;
+            if (_serverAim.sqrMagnitude > 1e-6f)
+                _aim = Quaternion.RotateTowards(_aim, Quaternion.LookRotation(_serverAim), s.traverseRate * 2f * dt);
+            IsFiring = _serverFiring;
+            TrackTime = IsFiring ? TrackTime + dt : 0f; // the spread tightens as the server's does
+            Shoot(s, dt);
+        }
+
+        /// <summary>Fires at the gun's rate while <see cref="IsFiring"/>.</summary>
+        void Shoot(AAStats s, float dt)
+        {
             if (IsFiring)
             {
                 float interval = 1f / s.roundsPerSecond;
@@ -368,6 +411,8 @@ namespace WingingIt.World
             var health = hit.collider.GetComponentInParent<PlaneHealth>();
             if (health != null && PlanePart.TryGetFromCollider(hit.collider, out var part))
             {
+                if (ServerDriven)
+                    return; // only for show: the server says where its shells burst (ShowServerHit)
                 float taken = health.ApplyDamage(part, Stats.damage, hit.point, this);
                 if (taken > 0f)
                     HitPlane?.Invoke(this, health, new PartDamageInfo(part, taken, hit.point, this));

@@ -4,6 +4,7 @@
     "references": [
         "WingingIt.Runtime",
         "Unity.Netcode.Runtime",
+        "Unity.Collections",
         "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

@@ -1461,7 +1461,12 @@ namespace WingingIt.Editor
 
         // ------------------------------------------------------------------ touch controls
 
-        static void BuildTouchControls(PlayerFlightInput input, ClassSwitcher switcher, GameObject planeGo)
+        /// <summary>
+        /// The on-screen stick and buttons. With no <paramref name="planeGo"/> (a scene whose plane comes later, the
+        /// network match's) they're left for <see cref="TouchControlsUI.Configure"/>, and with no
+        /// <paramref name="switcher"/> there's no CLASS button.
+        /// </summary>
+        internal static TouchControlsUI BuildTouchControls(PlayerFlightInput input, ClassSwitcher switcher, GameObject planeGo)
         {
             var eventSystem = new GameObject("EventSystem");
             eventSystem.AddComponent<UnityEngine.EventSystems.EventSystem>();
@@ -1511,32 +1516,39 @@ namespace WingingIt.Editor
             var throttleDown = TouchButton("Thr -", controls.transform, knob, new Vector2(-80f, 510f), 110f, new Color(1f, 1f, 1f, 0.35f), "<Gamepad>/buttonWest");
 
             // Top-right: prototype class switch
-            var classBtn = UiImage("Class", controls.transform, null, new Color(0f, 0f, 0f, 0.4f),
-                new Vector2(1f, 1f), new Vector2(-110f, -230f), new Vector2(180f, 70f));
-            Label(classBtn.transform, "CLASS");
-            var button = classBtn.gameObject.AddComponent<Button>();
-            UnityEventTools.AddPersistentListener(button.onClick, switcher.CycleClass);
+            if (switcher != null)
+            {
+                var classBtn = UiImage("Class", controls.transform, null, new Color(0f, 0f, 0f, 0.4f),
+                    new Vector2(1f, 1f), new Vector2(-110f, -230f), new Vector2(180f, 70f));
+                Label(classBtn.transform, "CLASS");
+                var button = classBtn.gameObject.AddComponent<Button>();
+                UnityEventTools.AddPersistentListener(button.onClick, switcher.CycleClass);
+            }
 
             var touchUi = canvasGo.AddComponent<TouchControlsUI>();
             SetField(touchUi, "controlsRoot", controls);
             SetField(touchUi, "player", input);
-            // Weapon buttons only show for the weapons the current class carries (and not with weapons off).
-            SetField(touchUi, "guns", planeGo.GetComponent<PlaneGuns>());
-            SetField(touchUi, "fireButton", fireButton);
-            SetField(touchUi, "rockets", planeGo.GetComponent<PlaneRockets>());
-            SetField(touchUi, "rocketsButton", rocketsButton);
-            SetField(touchUi, "missiles", planeGo.GetComponent<PlaneMissiles>());
-            SetField(touchUi, "missileButton", missileButton);
-            SetField(touchUi, "bombs", planeGo.GetComponent<PlaneBombs>());
-            SetField(touchUi, "bombButton", bombButton);
-            // Boost and the ability hide when the match switches them off (Ram Royale).
-            SetField(touchUi, "ability", planeGo.GetComponent<PlaneAbility>());
-            SetField(touchUi, "abilityButton", abilityButton);
+            // Boost, eject and the throttle are there whatever the plane; the weapon buttons need one to look at.
             SetField(touchUi, "boostButton", boostButton);
-            SetField(touchUi, "ejection", planeGo.GetComponent<PlaneEjection>());
             SetField(touchUi, "ejectButton", ejectButton);
             SetArray(touchUi, "throttleButtons", new[] { throttleUp, throttleDown });
+            SetField(touchUi, "fireButton", fireButton);
+            SetField(touchUi, "rocketsButton", rocketsButton);
+            SetField(touchUi, "missileButton", missileButton);
+            SetField(touchUi, "bombButton", bombButton);
+            SetField(touchUi, "abilityButton", abilityButton);
             controls.SetActive(false);
+            if (planeGo == null)
+                return touchUi;
+            // Weapon buttons only show for the weapons the current class carries (and not with weapons off).
+            SetField(touchUi, "guns", planeGo.GetComponent<PlaneGuns>());
+            SetField(touchUi, "rockets", planeGo.GetComponent<PlaneRockets>());
+            SetField(touchUi, "missiles", planeGo.GetComponent<PlaneMissiles>());
+            SetField(touchUi, "bombs", planeGo.GetComponent<PlaneBombs>());
+            // Boost and the ability hide when the match switches them off (Ram Royale).
+            SetField(touchUi, "ability", planeGo.GetComponent<PlaneAbility>());
+            SetField(touchUi, "ejection", planeGo.GetComponent<PlaneEjection>());
+            return touchUi;
         }
 
         static GameObject TouchButton(string name, Transform parent, Sprite sprite, Vector2 pos, float size, Color color, string controlPath,

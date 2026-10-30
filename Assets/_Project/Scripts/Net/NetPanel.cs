@@ -1,15 +1,19 @@
 using System.IO;
+using System.Text;
 using Unity.Netcode;
 using UnityEngine;
 using WingingIt.Flight;
 using WingingIt.Maps;
+using WingingIt.Match;
 
 namespace WingingIt.Net
 {
     /// <summary>
     /// The <c>NetTest</c> scene's dev screen: before anything starts, a connect panel (map, address, Host / Server /
-    /// Join); after, a stats box (F3 hides it) with the round trip, the planes, and how often and how far the own plane's
-    /// prediction was corrected. The same stats go to the log every few seconds, and the scripted-test options
+    /// Join); after, a stats box (F3 hides it) with the round trip, the planes, how often and how far the own plane's
+    /// prediction was corrected, and the guns and damage, and the match (clock, score, the mode's headline and world:
+    /// banners, capture fields, planes still flying; the kill feed; the scoreboard at the end). The same stats go to the
+    /// log every few seconds, and the scripted-test options
     /// (<see cref="NetLaunch"/>: screenshot, quit after) run from here.
     /// </summary>
     public class NetPanel : MonoBehaviour
@@ -21,6 +25,8 @@ namespace WingingIt.Net
         string _map, _address = NetLaunch.DefaultAddress;
         bool _showStats = true;
         float _nextLog;
+        int _loggedFrame;
+        float _loggedAt;
         bool _shotTaken;
 
         public void Configure(NetSession netSession) => session = netSession;
@@ -29,6 +35,19 @@ namespace WingingIt.Net
         {
             _map = MapInfo.All.Count > 0 ? MapInfo.All[0].Scene : "Map_IslandV2";
             _nextLog = logInterval;
+            _showStats = !NetLaunch.Current.FromMenu; // a player's match: F3 shows them
+        }
+
+        /// <summary>The in-match menu of a match joined from the menu (Esc / Start / ☰): RESUME or LEAVE MATCH.</summary>
+        bool _menuOpen;
+
+        void SetMenu(bool open)
+        {
+            _menuOpen = open;
+            var own = session.LocalPlane;
+            var input = own != null && own.Plane != null ? own.Plane.GetComponent<Input.PlayerFlightInput>() : null;
+            if (input != null)
+                input.enabled = !open; // released controls: the plane flies on with the stick centred, as offline
         }
 
         void Update()
@@ -56,14 +75,93 @@ namespace WingingIt.Net
             var keyboard = UnityEngine.InputSystem.Keyboard.current;
             if (keyboard != null && keyboard.f3Key.wasPressedThisFrame)
                 _showStats = !_showStats;
+            var pad = UnityEngine.InputSystem.Gamepad.current;
+            if (launch.FromMenu && !session.IsDisconnected
+                && (keyboard != null && keyboard.escapeKey.wasPressedThisFrame || pad != null && pad.startButton.wasPressedThisFrame))
+                SetMenu(!_menuOpen);
         }
+
+        /// <summary>Joined from the menu, the panel is drawn for a 1080-high screen, so a phone's isn't specks.</summary>
+        float UiScale => NetLaunch.Current.FromMenu ? Mathf.Max(1f, Screen.height / 1080f) : 1f;
 
         void OnGUI()
         {
             if (session.Mode == NetLaunch.Mode.None)
+            {
                 DrawConnectPanel();
-            else if (_showStats)
-                GUI.Box(new Rect(10, 10, 360, 150), StatsText().Replace(" | ", "\n"));
+                return;
+            }
+            float scale = UiScale;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            float width = Screen.width / scale, height = Screen.height / scale;
+            if (NetLaunch.Current.FromMenu && DrawPlayerScreens(width, height))
+                return;
+            if (_showStats)
+                GUI.Box(new Rect(10, 10, 420, 300), StatsText().Replace(" | ", "\n"));
+            if (session.Match != null && session.Match.View.HasState)
+                GUI.Box(new Rect(width - 380, 10, 370, session.Match.View.Phase == MatchPhase.Ended ? 420 : 230), MatchText());
+        }
+
+        /// <summary>
+        /// What a player who joined from the menu sees besides the HUD: the ☰ button, the in-match menu, and once the
+        /// connection is gone (lost, refused, the server closed) why, with the way back. True when it covers the rest.
+        /// </summary>
+        bool DrawPlayerScreens(float width, float height)
+        {
+            var big = new GUIStyle(GUI.skin.button) { fontSize = 28 };
+            var label = new GUIStyle(GUI.skin.box) { fontSize = 26, alignment = TextAnchor.MiddleCenter, wordWrap = true };
+            if (session.IsDisconnected)
+            {
+                GUI.Box(new Rect(width / 2 - 300, height / 2 - 120, 600, 120), session.Status, label);
+                if (GUI.Button(new Rect(width / 2 - 200, height / 2 + 20, 400, 80), "BACK TO MENU", big))
+                    session.Leave();
+                return true;
+            }
+            if (!_menuOpen)
+            {
+                if (GUI.Button(new Rect(width - 470, 10, 80, 80), "☰", big)) // beside the match box, clear of the minimap and the buttons
+                    SetMenu(true);
+                return false;
+            }
+            GUI.Box(new Rect(width / 2 - 220, height / 2 - 150, 440, 300), "", label);
+            if (GUI.Button(new Rect(width / 2 - 180, height / 2 - 110, 360, 90), "RESUME", big))
+                SetMenu(false);
+            if (GUI.Button(new Rect(width / 2 - 180, height / 2 + 20, 360, 90), "LEAVE MATCH", big))
+                session.Leave();
+            return false;
+        }
+
+        /// <summary>The match: phase and clock, the score, then the kill feed (the scoreboard once it's over).</summary>
+        string MatchText()
+        {
+            var match = session.Match;
+            var view = match.View;
+            int seconds = Mathf.CeilToInt(view.TimeLeft);
+            var mode = session.GameMode;
+            string name = (mode.Info != null ? mode.Info.Name : "Teams").ToUpperInvariant();
+            string phase = view.Phase switch
+            {
+                MatchPhase.Menu => "WAITING FOR PLAYERS",
+                MatchPhase.Countdown => $"{name} · WARMUP {seconds} s",
+                MatchPhase.Playing => $"{name} {seconds / 60}:{seconds % 60:00}",
+                _ => $"MATCH OVER (next in {seconds} s)",
+            };
+            var text = new StringBuilder(phase).Append('\n');
+            if (view.Phase == MatchPhase.Ended)
+                return text.Append(match.ScoreboardText("\n")).ToString();
+            if (!view.FreeForAll)
+                for (int t = 0; t < view.TeamCount; t++)
+                    text.Append(t == 0 ? "" : "   ").Append(NetMatchView.TeamName(t)).Append(' ').Append(view.TeamScore(t));
+            if (mode is not TeamsMode && !string.IsNullOrEmpty(view.Result))
+                text.Append(view.FreeForAll ? "" : "\n").Append(view.Result);
+            string world = match.ModeText();
+            if (world.Length > 0)
+                text.Append('\n').Append(world.Replace(" / ", "\n"));
+            if (match.Spectating != null)
+                text.Append("\nOUT · watching ").Append(match.Spectating.name);
+            foreach (var line in view.Feed)
+                text.Append('\n').Append(line);
+            return text.ToString();
         }
 
         void DrawConnectPanel()
@@ -91,10 +189,21 @@ namespace WingingIt.Net
                 return text;
             int planes = FindObjectsByType<NetworkPlane>(FindObjectsSortMode.None).Length;
             text += $" | planes {planes}";
+            if (session.Match != null)
+            {
+                text += $"{(net.IsServer ? $", bots {session.Match.BotCount}" : "")} | match {session.Match.View.Summary()}";
+                string world = session.Match.ModeText();
+                if (world.Length > 0)
+                    text += $" | {world}{(net.IsServer ? "" : $" ({session.Match.ModeSyncs} syncs)")}";
+            }
+            if (session.AirDefense != null)
+                text += $" | {session.AirDefense.StatsText()}";
             if (net.IsServer)
                 foreach (var p in FindObjectsByType<NetworkPlane>(FindObjectsSortMode.None))
                     if (!p.IsOwnedByServer)
-                        text += $" | client {p.OwnerClientId}: queued {p.ServerQueued}, starved {p.ServerStarved}, dropped {p.ServerDropped}";
+                        text += $" | client {p.OwnerClientId}: queued {p.ServerQueued}, starved {p.ServerStarved}, dropped {p.ServerDropped}"
+                            + $"; rewind {p.RewindSeconds * 1000f:F0} ms; fired {p.ShotsFired}, hits {p.HitsDealt} ({p.DamageDealt:F0} dmg)"
+                            + $"; aim rewound {AimText(p.AimRewound)}, now {AimText(p.AimNow)}; {OrdnanceText(p)}; {AbilityText(p)}; {HealthText(p.Health)}";
             var own = session.LocalPlane;
             if (own != null && own.Plane != null)
             {
@@ -112,11 +221,97 @@ namespace WingingIt.Net
                     text += $" | input delay {own.InputDelay * 1000f:F0} ms (pending {own.PendingInputs})"
                         + $" | snapshots {own.Snapshots}, corrections {own.Corrections}"
                         + $" | correction last {own.LastCorrection:F3} m, mean {mean:F3} m, max {own.MaxCorrection:F3} m";
+                    var guns = own.Guns;
+                    text += $" | guns: fired {own.ShotsFired}, hits here {(guns != null ? guns.PredictedHits : 0)}, "
+                        + $"confirmed {own.HitsConfirmed} ({own.DamageConfirmed:F0} dmg), heat {(guns != null ? guns.Heat : 0f):F2}, aim {AimText(own.AimSeen)}"
+                        + $" | ours: {OrdnanceText(own)}; {AbilityText(own)} | {HealthText(own.Health)}";
+                    foreach (var p in FindObjectsByType<NetworkPlane>(FindObjectsSortMode.None))
+                        if (p != own && !p.IsBot)
+                            text += $" | client {p.OwnerClientId} seen: {OrdnanceText(p)}; {AbilityText(p)}; {HealthText(p.Health)}";
                 }
             }
             return text;
         }
 
-        void LogStats() => Debug.Log($"[Net] t={Time.realtimeSinceStartup:F0}s {StatsText()}");
+        /// <summary>Rounds aimed near an enemy, their mean miss and how many passed within 5 m, e.g. "40 rounds, miss 12.3 m, 9 close".</summary>
+        static string AimText(in NetworkPlane.AimStats a) => $"{a.Rounds} rounds, miss {a.MeanMiss:F1} m, {a.Close} close";
+
+        /// <summary>
+        /// Each of the plane's rockets, missiles and bombs it carries: launches and blasts (on the server, what happened;
+        /// on a client, the server's shown here, or for our own rockets and bombs, fired here), hits and damage (server:
+        /// dealt; owner: confirmed), ammo, and the missile lock, e.g. "rockets 6 launched, 6 blasts, 2 hits (31 dmg), ammo 2".
+        /// </summary>
+        static string OrdnanceText(NetworkPlane p)
+        {
+            string text = "";
+            Add(WeaponKind.Rockets, p.Rockets);
+            Add(WeaponKind.Missiles, p.Missiles);
+            Add(WeaponKind.Bombs, p.Bombs);
+            if (p.Missiles != null && p.Missiles.IsEquipped && p.Missiles.LockTarget != null)
+                text += $", lock {p.Missiles.LockProgress:F2} on {p.Missiles.LockTarget.name}";
+            return text.Length > 0 ? text : "no ordnance";
+
+            void Add(WeaponKind kind, IOrdnance weapon)
+            {
+                if (weapon == null || weapon.Ammo == 0 && weapon.Launches == 0 && p.Launched[(int)kind] == 0)
+                    return;
+                int k = (int)kind;
+                bool firedHere = p.IsOwner && !p.IsServer && weapon.PredictsLaunches;
+                int launched = firedHere ? weapon.Launches : p.Launched[k];
+                text += $"{(text.Length > 0 ? ", " : "")}{kind.ToString().ToLowerInvariant()} {launched} launched"
+                    + $"{(firedHere ? "" : $", {p.Blasts[k]} blasts")}, {p.OrdnanceHits[k]} hits ({p.OrdnanceDamage[k]:F0} dmg), ammo {weapon.Ammo}";
+            }
+        }
+
+        /// <summary>The ability, how often it started and what it's doing, e.g. "Afterburner used 3, cooldown 12.4 s".</summary>
+        static string AbilityText(NetworkPlane p)
+        {
+            var a = p.Ability;
+            if (a == null || a.Stats == null)
+                return "no ability";
+            string now = a.IsActive ? $"active {a.ActiveTimeLeft:F1} s" : a.CooldownLeft > 0f ? $"cooldown {a.CooldownLeft:F1} s" : "ready";
+            return $"{a.Stats.displayName} used {p.AbilityUses}, {now}";
+        }
+
+        /// <summary>
+        /// Every part's HP (%, in <see cref="PlanePartType"/> order: body, wings, stabilizers, engine) and the parts lost,
+        /// e.g. "hp 64.0 0.0 100.0 100.0 100.0 91.3, lost WingLeft".
+        /// </summary>
+        static string HealthText(PlaneHealth health)
+        {
+            if (health == null)
+                return "no health";
+            string text = "hp";
+            for (int i = 0; i < PlanePart.TypeCount; i++)
+            {
+                var part = health.GetPart((PlanePartType)i);
+                text += $" {(part != null ? part.NormalizedHealth * 100f : 0f):F1}";
+            }
+            int lost = health.LostPartsMask;
+            if (lost == 0)
+                return text;
+            text += ", lost";
+            for (int i = 0; i < PlanePart.TypeCount; i++)
+                if ((lost & (1 << i)) != 0)
+                    text += " " + (PlanePartType)i;
+            return text;
+        }
+
+        void LogStats()
+        {
+            string text = StatsText();
+            var own = session.LocalPlane;
+            float fps = (Time.frameCount - _loggedFrame) / Mathf.Max(0.001f, Time.realtimeSinceStartup - _loggedAt);
+            if (own != null && own.Plane != null && session.Network != null && !session.Network.IsServer)
+            {
+                own.TakePops(out float transformPop, out float drawnPop);
+                text += $" | biggest frame pop: transform {transformPop:F2} m, drawn {drawnPop:F2} m ({fps:F0} fps)";
+            }
+            else if (session.Network != null && session.Network.IsServer)
+                text += $" | {fps:F0} fps, {session.Players}/{session.Capacity} players";
+            Debug.Log($"[Net] t={Time.realtimeSinceStartup:F0}s {text}");
+            _loggedFrame = Time.frameCount;
+            _loggedAt = Time.realtimeSinceStartup;
+        }
     }
 }

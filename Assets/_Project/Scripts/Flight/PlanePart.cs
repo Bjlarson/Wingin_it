@@ -50,6 +50,9 @@ namespace WingingIt.Flight
             Health = MaxHealth;
         }
 
+        /// <summary>Network client: the HP the server says this part has.</summary>
+        internal void SetHealth(float health) => Health = Mathf.Clamp(health, 0f, MaxHealth);
+
         /// <summary>Hides the part and its hitbox and shows the broken edge, or puts the part back.</summary>
         internal void SetDetached(bool detached)
         {

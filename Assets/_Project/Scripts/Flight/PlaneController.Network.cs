@@ -20,7 +20,8 @@ namespace WingingIt.Flight
     /// <summary>
     /// Everything the flight simulation carries from one step to the next, so a step can be saved, sent and replayed:
     /// the server sends it in each snapshot, a client restores it and replays its unacknowledged inputs on top. Derived
-    /// readouts (out of bounds, auto-braking, sputtering) aren't here: the next step works them out again.
+    /// readouts (out of bounds, auto-braking, sputtering) aren't here: the next step works them out again. The landing
+    /// gear and the ability carry theirs in it too.
     /// </summary>
     public struct PlaneState
     {
@@ -47,6 +48,12 @@ namespace WingingIt.Flight
         public float GroundPitch;
         public float GearExtension;
         public bool GearWantsDown;
+        /// <summary>The ability's effect is running (<see cref="PlaneAbility.CaptureState"/>).</summary>
+        public bool AbilityActive;
+        /// <summary>Seconds left of the ability's effect while it runs, else of its cooldown.</summary>
+        public float AbilityTimeLeft;
+        /// <summary>The ability button is still held from the press that last counted.</summary>
+        public bool AbilityLatched;
         public bool IsBoosting;
         public bool IsGrounded;
         public bool Reversing;
@@ -59,14 +66,42 @@ namespace WingingIt.Flight
             && Quaternion.Angle(a.Rotation, b.Rotation) <= angleTolerance
             && Mathf.Abs(a.Speed - b.Speed) <= speedTolerance
             && a.IsGrounded == b.IsGrounded
-            && a.GearWantsDown == b.GearWantsDown;
+            && a.GearWantsDown == b.GearWantsDown
+            && a.AbilityActive == b.AbilityActive;
     }
 
     public partial class PlaneController
     {
         SimRole _role;
         bool _replaying;
+        /// <summary>Inside <see cref="Replay"/>: re-flying steps already flown, so what they announce was announced then.</summary>
+        public bool IsReplaying => _replaying;
         bool _networkDeath;
+        Vector3 _renderOffset;
+        Quaternion _renderRotationOffset = Quaternion.identity;
+
+        /// <summary>
+        /// Where the plane is drawn: its transform plus the fading offset that hides a prediction correction
+        /// (<see cref="SetRenderOffset"/>). What the model and the camera follow; physics and hits use the transform.
+        /// </summary>
+        public Vector3 RenderPosition => transform.position + _renderOffset;
+        public Quaternion RenderRotation => _renderRotationOffset * transform.rotation;
+        /// <summary>The world-space offset the model is drawn at, rotation first: see <see cref="RenderPosition"/>.</summary>
+        public Vector3 RenderOffset => _renderOffset;
+        public Quaternion RenderRotationOffset => _renderRotationOffset;
+
+        /// <summary>
+        /// Where the hitboxes are right now: the rigidbody's pose. Within a step that's where the last step left the plane,
+        /// since the rigidbody only moves to <see cref="Position"/> in the physics update after it.
+        /// </summary>
+        public Pose HitboxPose => new(_rb.position, _rb.rotation);
+
+        /// <summary>Draws the plane <paramref name="position"/> away and turned by <paramref name="rotation"/> (world space).</summary>
+        public void SetRenderOffset(Vector3 position, Quaternion rotation)
+        {
+            _renderOffset = position;
+            _renderRotationOffset = rotation;
+        }
 
         /// <summary>
         /// Authority (the default) simulates and decides everything here. On a network client the server's planes are
@@ -117,6 +152,8 @@ namespace WingingIt.Flight
             };
             if (_gear != null)
                 _gear.CaptureState(out s.GearExtension, out s.GearWantsDown);
+            if (_ability != null)
+                _ability.CaptureState(out s.AbilityActive, out s.AbilityTimeLeft, out s.AbilityLatched);
             return s;
         }
 
@@ -126,6 +163,9 @@ namespace WingingIt.Flight
         /// </summary>
         public void RestoreState(in PlaneState s, bool teleport = false)
         {
+            // First: starting or ending an effect touches the flight (a barrel roll's), which the rest then puts back.
+            if (_ability != null)
+                _ability.RestoreState(s.AbilityActive, s.AbilityTimeLeft, s.AbilityLatched);
             _position = s.Position;
             _rotation = s.Rotation;
             _velocity = s.Velocity;
@@ -161,7 +201,7 @@ namespace WingingIt.Flight
         /// <summary>
         /// Runs one more step with <paramref name="input"/> right now, outside FixedUpdate: how a client replays the
         /// inputs the server hasn't acknowledged yet on top of a restored snapshot. Touchdown events stay quiet (they
-        /// already fired the first time), and the landing gear steps too.
+        /// already fired the first time), and the landing gear and the ability step too.
         /// </summary>
         public void Replay(FlightInput input, float dt)
         {
@@ -173,6 +213,8 @@ namespace WingingIt.Flight
             Step(dt);
             if (_gear != null && IsAlive)
                 _gear.ReplayStep(dt);
+            if (_ability != null)
+                _ability.ReplayStep(dt);
             _replaying = false;
         }
 

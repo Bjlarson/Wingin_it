@@ -9,6 +9,8 @@ namespace WingingIt.Flight
     /// Runs the class's special ability (<see cref="FlightStats.ability"/>): pressing <see cref="FlightInput.UseAbility"/>
     /// starts it, it lasts its duration, then recharges for its cooldown. Dying ends it early; respawning or changing
     /// class makes it ready again. Also answers radar queries: Support planes reveal nearby enemies to their team.
+    /// In a network match it runs from the inputs on the server and on the owning client (a prediction, saved and
+    /// replayed with the plane's <see cref="PlaneState"/>); someone else's plane only shows what the snapshots say.
     /// </summary>
     [DefaultExecutionOrder(10)] // after PlaneController, so a timed effect (a barrel roll) gets all its steps before it ends
     [RequireComponent(typeof(PlaneController))]
@@ -27,7 +29,9 @@ namespace WingingIt.Flight
         PlaneController _plane;
         AbilityStats _active; // the asset that started the running effect (survives a class change)
         bool _triggerLatched;
+        bool _quiet; // a prediction being put right: what changes was announced the first time
         GameObject _shield, _aura, _flame;
+        Transform _effects; // holds them, drawn where the model is
         Vector3 _flameScale;
         float _shieldSize, _shieldPulse;
 
@@ -99,6 +103,8 @@ namespace WingingIt.Flight
             foreach (var go in new[] { _shield, _aura, _flame })
                 if (go != null)
                     Destroy(go);
+            if (_effects != null)
+                Destroy(_effects.gameObject);
         }
 
         void OnCrashed(PlaneController _, Vector3 point) => EndEffect();
@@ -130,14 +136,22 @@ namespace WingingIt.Flight
             _active = s;
             ActiveTimeLeft = s.duration;
             s.Begin(this);
-            Activated?.Invoke(this);
+            Announce(Activated);
             return true;
         }
 
         void FixedUpdate()
         {
-            float dt = Time.fixedDeltaTime;
+            // Someone else's plane on a network client isn't simulated: RestoreState shows what the server's is doing.
+            if (_plane.Role != SimRole.Interpolated)
+                Step(Time.fixedDeltaTime);
+        }
 
+        /// <summary>One more step outside FixedUpdate, after the plane's own (<see cref="PlaneController.Replay"/>).</summary>
+        public void ReplayStep(float dt) => Step(dt);
+
+        void Step(float dt)
+        {
             // One activation per press, like missiles.
             bool held = _plane.IsAlive && _plane.CurrentInput.UseAbility;
             bool pressed = held && !_triggerLatched;
@@ -167,7 +181,58 @@ namespace WingingIt.Flight
             ActiveTimeLeft = 0f;
             CooldownLeft = ended.cooldown;
             ended.End(this);
-            Ended?.Invoke(this);
+            Announce(Ended);
+        }
+
+        void Announce(Action<PlaneAbility> e)
+        {
+            if (!_quiet && !_plane.IsReplaying)
+                e?.Invoke(this);
+        }
+
+        // ------------------------------------------------------------------ network state
+
+        /// <summary>
+        /// What the ability carries from one step to the next, for <see cref="PlaneController.CaptureState"/>:
+        /// whether it's running, the seconds left of the effect (running) or the cooldown (not), and whether the
+        /// button is still held from the last press.
+        /// </summary>
+        public void CaptureState(out bool active, out float timeLeft, out bool latched)
+        {
+            active = IsActive;
+            timeLeft = IsActive ? ActiveTimeLeft : CooldownLeft;
+            latched = _triggerLatched;
+        }
+
+        /// <summary>
+        /// Puts the ability back to a saved or server state, starting or ending the effect if it has to. A running
+        /// effect comes back without its one-off actions (<see cref="AbilityStats.Resume"/>). Correcting our own
+        /// prediction stays quiet: <see cref="Activated"/> and <see cref="Ended"/> fired the first time.
+        /// </summary>
+        public void RestoreState(bool active, float timeLeft, bool latched)
+        {
+            _quiet = _plane.Role == SimRole.Predicted;
+            var stats = active ? Stats : null;
+            if (_active != stats)
+            {
+                if (_active != null)
+                {
+                    var ended = _active;
+                    _active = null;
+                    ended.End(this);
+                    Announce(Ended);
+                }
+                if (stats != null)
+                {
+                    _active = stats;
+                    stats.Resume(this);
+                    Announce(Activated);
+                }
+            }
+            ActiveTimeLeft = _active != null ? timeLeft : 0f;
+            CooldownLeft = _active != null ? 0f : Mathf.Max(0f, timeLeft);
+            _triggerLatched = latched;
+            _quiet = false;
         }
 
         // ------------------------------------------------------------------ radar
@@ -252,10 +317,20 @@ namespace WingingIt.Flight
             }
         }
 
+        Transform Effects()
+        {
+            if (_effects == null)
+            {
+                _effects = new GameObject("Ability Effects").transform;
+                _effects.SetParent(transform, false);
+            }
+            return _effects;
+        }
+
         GameObject MeshBubble(string name, Mesh mesh, Material material, Color color)
         {
             var go = new GameObject(name);
-            go.transform.SetParent(transform, false);
+            go.transform.SetParent(Effects(), false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = material;
@@ -273,7 +348,7 @@ namespace WingingIt.Flight
             var go = GameObject.CreatePrimitive(shape);
             go.name = name;
             DestroyImmediate(go.GetComponent<Collider>()); // never a hitbox or an obstacle, not even for this frame
-            go.transform.SetParent(transform, false);
+            go.transform.SetParent(Effects(), false);
             var r = go.GetComponent<Renderer>();
             if (material != null)
                 r.sharedMaterial = material;
@@ -287,6 +362,13 @@ namespace WingingIt.Flight
 
         void LateUpdate()
         {
+            // With the model, which glides across a network correction (PlaneController.RenderPosition).
+            if (_effects != null)
+            {
+                var inverse = Quaternion.Inverse(transform.rotation);
+                _effects.localPosition = inverse * _plane.RenderOffset;
+                _effects.localRotation = inverse * _plane.RenderRotationOffset * transform.rotation;
+            }
             // The aura disc stays level and centered on the plane.
             if (_aura != null && _aura.activeSelf)
                 _aura.transform.rotation = Quaternion.identity;

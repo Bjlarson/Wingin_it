@@ -1,0 +1,75 @@
+{
+  "version": "3.2.0",
+  "inspect": true,
+  "max_deployment_retry_count": 3,
+  "profiles": {
+    "teams": {
+      "ticket_expiration_period": "1m",
+      "ticket_removal_period": "1m",
+      "group_inactivity_removal_period": "1m",
+      "application": { "name": "winging-it", "version": "teams" },
+      "rules": {
+        "initial": {
+          "match_size": {
+            "type": "player_count",
+            "attributes": { "team_count": 1, "min_team_size": 4, "max_team_size": 16 }
+          }
+        },
+        "expansions": {
+          "10": { "match_size": { "min_team_size": 1 } }
+        }
+      }
+    },
+    "banner": {
+      "ticket_expiration_period": "1m",
+      "ticket_removal_period": "1m",
+      "group_inactivity_removal_period": "1m",
+      "application": { "name": "winging-it", "version": "banner" },
+      "rules": {
+        "initial": {
+          "match_size": {
+            "type": "player_count",
+            "attributes": { "team_count": 1, "min_team_size": 4, "max_team_size": 16 }
+          }
+        },
+        "expansions": {
+          "10": { "match_size": { "min_team_size": 1 } }
+        }
+      }
+    },
+    "domination": {
+      "ticket_expiration_period": "1m",
+      "ticket_removal_period": "1m",
+      "group_inactivity_removal_period": "1m",
+      "application": { "name": "winging-it", "version": "domination" },
+      "rules": {
+        "initial": {
+          "match_size": {
+            "type": "player_count",
+            "attributes": { "team_count": 1, "min_team_size": 4, "max_team_size": 16 }
+          }
+        },
+        "expansions": {
+          "10": { "match_size": { "min_team_size": 1 } }
+        }
+      }
+    },
+    "ramroyale": {
+      "ticket_expiration_period": "1m",
+      "ticket_removal_period": "1m",
+      "group_inactivity_removal_period": "1m",
+      "application": { "name": "winging-it", "version": "ramroyale" },
+      "rules": {
+        "initial": {
+          "match_size": {
+            "type": "player_count",
+            "attributes": { "team_count": 1, "min_team_size": 4, "max_team_size": 16 }
+          }
+        },
+        "expansions": {
+          "10": { "match_size": { "min_team_size": 1 } }
+        }
+      }
+    }
+  }
+}

@@ -81,11 +81,17 @@ namespace WingingIt.Net
 
         /// <summary>The number of the last input in <see cref="Inputs"/>; the one before it is one less, and so on.</summary>
         public uint LastSeq;
+        /// <summary>
+        /// The server time the client was drawing other planes at when it made input <see cref="LastSeq"/>, for lag
+        /// compensation (<see cref="LagCompensation"/>); 0 while it has none to draw.
+        /// </summary>
+        public double ViewTime;
         public PackedInput[] Inputs;
 
         public void NetworkSerialize<T>(BufferSerializer<T> s) where T : IReaderWriter
         {
             s.SerializeValue(ref LastSeq);
+            s.SerializeValue(ref ViewTime);
             byte count = (byte)(Inputs?.Length ?? 0);
             s.SerializeValue(ref count);
             if (s.IsReader)

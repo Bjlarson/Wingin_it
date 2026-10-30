@@ -24,13 +24,23 @@ namespace WingingIt.Editor
             Build(BuildTarget.Android, Path.Combine(outputDir, ProductName + ".apk"));
         }
 
+        /// <summary>
+        /// The headless Linux dedicated server (needs the Linux Dedicated Server module): Builds/LinuxServer/, what the
+        /// Edgegap container runs (Server/Dockerfile).
+        /// </summary>
+        public static void BuildLinuxServer()
+        {
+            string outputDir = Path.Combine(OutputRoot(), "LinuxServer");
+            Build(BuildTarget.StandaloneLinux64, Path.Combine(outputDir, ProductName + "Server.x86_64"), server: true);
+        }
+
         public static void BuildAll()
         {
             BuildWindows();
             BuildAndroid();
         }
 
-        static void Build(BuildTarget target, string locationPathName)
+        static void Build(BuildTarget target, string locationPathName, bool server = false)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(locationPathName));
 
@@ -45,12 +55,13 @@ namespace WingingIt.Editor
                 scenes = scenes.ToArray(),
                 locationPathName = locationPathName,
                 target = target,
+                subtarget = server ? (int)StandaloneBuildSubtarget.Server : (int)StandaloneBuildSubtarget.Player,
                 options = BuildOptions.None
             };
 
             BuildReport report = BuildPipeline.BuildPlayer(options);
             BuildSummary summary = report.summary;
-            Debug.Log($"[PlayerBuilder] {target}: {summary.result} in {summary.totalTime.TotalSeconds:F0}s, " +
+            Debug.Log($"[PlayerBuilder] {target}{(server ? " server" : "")}: {summary.result} in {summary.totalTime.TotalSeconds:F0}s, " +
                       $"{summary.totalErrors} errors -> {locationPathName} ({summary.totalSize / (1024 * 1024)} MB)");
         }
 

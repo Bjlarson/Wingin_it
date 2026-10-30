@@ -40,6 +40,17 @@ namespace WingingIt.Flight
         }
 
         /// <summary>
+        /// How close something <paramref name="relativePosition"/> away and moving at <paramref name="relativeVelocity"/>
+        /// (both relative to a straight-flying bullet) comes to it within <paramref name="maxTime"/>.
+        /// </summary>
+        public static float ClosestApproach(Vector3 relativePosition, Vector3 relativeVelocity, float maxTime)
+        {
+            float speedSq = relativeVelocity.sqrMagnitude;
+            float t = speedSq > 1e-8f ? Mathf.Clamp(-Vector3.Dot(relativePosition, relativeVelocity) / speedSq, 0f, maxTime) : 0f;
+            return (relativePosition + relativeVelocity * t).magnitude;
+        }
+
+        /// <summary>
         /// Where to point the nose so bullets meet the target: the target's position pushed ahead by its velocity
         /// relative to the shooter. False if out of reach within <paramref name="maxTime"/>.
         /// </summary>

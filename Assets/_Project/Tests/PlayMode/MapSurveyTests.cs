@@ -117,7 +117,7 @@ namespace WingingIt.Tests
             Time.timeScale = 4f;
             while (_match.Phase == MatchPhase.Playing && Time.time - start < 400f)
             {
-                yield return new WaitForFixedUpdate();
+                yield return null; // not a fixed step: an early win freezes time, and none would come
                 if (banners == null && _match.Banners != null)
                     (banners = _match.Banners).EventApplied += OnBanner;
                 if (fieldsWorld == null && _match.Fields != null)

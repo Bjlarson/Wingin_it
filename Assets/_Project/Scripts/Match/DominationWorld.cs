@@ -11,7 +11,9 @@ namespace WingingIt.Match
     /// the planes parked in its zone go to the <see cref="FieldBoard"/> each frame, and a field the board flips is handed
     /// to the capturing team (<see cref="Airfield.SetTeam"/>). From then on that team repairs and respawns there through
     /// the usual airfield rules (<see cref="Airfield.IsFriendlyTo"/>) while its tower stands. <see cref="MatchManager"/>
-    /// owns one while a Domination match is on; <see cref="Dispose"/> puts the fields back as built.
+    /// owns one while a Domination match is on; <see cref="Dispose"/> puts the fields back as built. On a network client
+    /// the server's board is the truth: the client's world isn't ticked, and takes each field and its defenses' HP from
+    /// the server instead (<see cref="SetServerField"/>, <see cref="ApplyServerCapture"/>).
     /// </summary>
     public sealed class DominationWorld
     {
@@ -38,6 +40,45 @@ namespace WingingIt.Match
         public IReadOnlyList<Airfield> Fields => _fields;
         /// <summary>Raised for every field that changes hands (the HUD's callouts, the score).</summary>
         public event System.Action<FieldCapture> Captured;
+
+        /// <summary>The defenses (tower, light AA) of capture field <paramref name="field"/>, by board index.</summary>
+        public FieldDefenses Defenses(int field) => _defenses[field];
+
+        /// <summary>
+        /// Network client: capture field <paramref name="field"/> as the server's board has it, and its defenses' HP (a
+        /// share of full each: the tower, then each light AA gun), which only the server damages.
+        /// </summary>
+        public void SetServerField(int field, int owner, int capturing, float progress, bool contested, float tower, IReadOnlyList<float> guns)
+        {
+            var f = Board.Get(field);
+            if (f.Owner != owner)
+                _fields[field].SetTeam(owner); // a capture this client missed
+            f.Owner = owner;
+            f.CapturingTeam = capturing;
+            f.Progress = progress;
+            f.Contested = contested;
+            var defenses = _defenses[field];
+            if (defenses.Tower != null)
+            {
+                defenses.Tower.ServerDriven = true;
+                defenses.Tower.SetServerHealth(tower);
+            }
+            for (int g = 0; g < defenses.AAGuns.Count && g < guns.Count; g++)
+                if (defenses.AAGuns[g] != null && defenses.AAGuns[g].TryGetComponent<GroundTarget>(out var body))
+                {
+                    body.ServerDriven = true;
+                    body.SetServerHealth(guns[g]);
+                }
+            f.TowerUp = defenses.TowerUp;
+        }
+
+        /// <summary>Network client: a field the server's board flipped, handed over here as it was there (for callouts too).</summary>
+        public void ApplyServerCapture(in FieldCapture capture)
+        {
+            Board.Get(capture.Field).Owner = capture.Team;
+            _fields[capture.Field].SetTeam(capture.Team);
+            Captured?.Invoke(capture);
+        }
 
         /// <summary>The board index of <paramref name="field"/>, or -1 if it isn't a capture field.</summary>
         public int IndexOf(Airfield field) => System.Array.IndexOf(_fields, field);

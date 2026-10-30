@@ -18,7 +18,7 @@ The screens outside the cockpit: the main menu, class select, the in-match menu,
 ## Non-Goals
 
 - Accounts, garage / locker, prize machine, shop, coin breakdown: Phase 9–10. This doc only reserves their place in the main menu.
-- Matchmaking UI: Phase 7. Reserved as the FINDING MATCH… state on the game mode card.
+- Matchmaking UI beyond quick-join (parties, a server browser). Quick-join is built (2026-10-30): the FINDING MATCH… state on the game mode card, see [Game Mode Select](#game-mode-select).
 - Tutorial / onboarding: Phase 12 has its own doc.
 - Key rebinding UI (see [Open Questions](#open-questions)).
 
@@ -72,7 +72,7 @@ Each card shows: the mode's name and one-line pitch, a simple picture (a top-dow
 
 A mode is a data entry (`GameModeInfo`: name, pitch, players, length, settings, the scene and `MatchManager` setup to start). Adding one means adding an entry and its card art, not changing the menu.
 
-Online (Phase 7) this same screen is where the player picks what to queue for, and the bot difficulty row becomes the backfill setting or goes away.
+**Online (built 2026-10-30):** an **OFFLINE / ONLINE** toggle sits under the title (Q / E, LB / RB, or a click; remembered). Online, the card's PLAY reads **FIND MATCH** and skips map and class select: the server has the map, and the plane is the last class picked. The card then shows **FINDING MATCH… 12 S** (or STARTING SERVER… once a match is made) over a **CANCEL** button (Enter, Esc / B, or a tap); if nothing turns up in 60 s it says NO SERVER FOUND with **TRY AGAIN**. The TIME and BOTS rows are replaced by "BOTS: FILL EMPTY PLACES": the server sets the length and fills empty places with bots. In the match, Esc / Start / ☰ opens RESUME / LEAVE MATCH, and a lost connection shows why with BACK TO MENU. See [multiplayer](../08-Technical/multiplayer.md).
 
 ## Map Select
 

@@ -150,6 +150,21 @@ namespace WingingIt.Match
             return p.Height <= ZoneHeight && dx * dx + dz * dz <= ZoneRadius * ZoneRadius;
         }
 
+        /// <summary>
+        /// A network client's copy of the board: takes <paramref name="team"/>'s banner and capture count as the server's
+        /// board has them (<paramref name="carrier"/> is the client's own object for that pilot).
+        /// </summary>
+        public void SetServer(int team, BannerState state, object carrier, int carrierTeam, Vector3 drop, float returnLeft, int captures)
+        {
+            var b = _banners[team];
+            b.State = state;
+            b.Carrier = state == BannerState.Carried ? carrier : null;
+            b.CarrierTeam = state == BannerState.Carried ? carrierTeam : -1;
+            b.DropPosition = state == BannerState.Dropped ? drop : b.Stand;
+            b.ReturnLeft = state == BannerState.Dropped ? returnLeft : 0f;
+            _captures[team] = captures;
+        }
+
         /// <summary>The carrier was destroyed (any cause): its banner falls where it went down. True if it was carrying one.</summary>
         public bool CarrierDown(object pilot, Vector3 position, List<BannerEvent> events)
         {

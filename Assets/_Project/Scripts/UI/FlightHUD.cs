@@ -113,6 +113,33 @@ namespace WingingIt.UI
             }
         }
 
+        /// <summary>
+        /// A HUD made at runtime for a plane that didn't exist when the scene was built (a network match's own plane):
+        /// wired to the plane's parts, with its damage feedback, before it wakes. No match: the network match draws its
+        /// own clock and score.
+        /// </summary>
+        public static FlightHUD CreateFor(PlaneController plane, PlayerFlightInput player, FlightCameraRig rig, Camera view)
+        {
+            var go = new GameObject("Flight HUD");
+            go.SetActive(false);
+            var hud = go.AddComponent<FlightHUD>();
+            hud.plane = plane;
+            hud.player = player;
+            hud.cameraRig = rig;
+            hud.health = plane.GetComponent<PlaneHealth>();
+            hud.guns = plane.GetComponent<PlaneGuns>();
+            hud.rockets = plane.GetComponent<PlaneRockets>();
+            hud.missiles = plane.GetComponent<PlaneMissiles>();
+            hud.bombs = plane.GetComponent<PlaneBombs>();
+            hud.ability = plane.GetComponent<PlaneAbility>();
+            hud.gear = plane.GetComponent<LandingGear>();
+            hud.repair = plane.GetComponent<PlaneRepair>();
+            hud.viewCamera = view;
+            go.AddComponent<DamageFeedback>().Configure(plane, hud.health, player);
+            go.SetActive(true);
+            return hud;
+        }
+
         // Subscribed for the whole life of the HUD, not just while it shows: the match hides it while the class picker
         // is up (dead), and the kill feed should still have the kills from that time.
         void Awake()

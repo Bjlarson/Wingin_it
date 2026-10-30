@@ -55,6 +55,8 @@ namespace WingingIt.Flight
     /// <see cref="PartFlightEffects"/>, and body HP sets the <see cref="BodyDamageState"/> through
     /// <see cref="BodyDamageEffects"/>.
     /// It also remembers the last attacker, so a plane that crashes after being shot still gives someone the kill.
+    /// On a network client damage is the server's call: hits do nothing here, and the HP comes in each snapshot
+    /// (<see cref="ApplyServerHealth"/>).
     /// </summary>
     [RequireComponent(typeof(PlaneController))]
     public class PlaneHealth : MonoBehaviour
@@ -144,7 +146,7 @@ namespace WingingIt.Flight
             }
         }
 
-        /// <summary>Bitmask of destroyed parts (bit = <see cref="PlanePartType"/>); what the network will sync.</summary>
+        /// <summary>Bitmask of destroyed parts (bit = <see cref="PlanePartType"/>).</summary>
         public int LostPartsMask
         {
             get
@@ -225,6 +227,8 @@ namespace WingingIt.Flight
         {
             if (part == null || !_plane.IsAlive || part.IsDestroyed || amount <= 0f || IsInvulnerable)
                 return 0f;
+            if (_plane.Role != SimRole.Authority)
+                return 0f; // the server's call: its HP comes back in snapshots (ApplyServerHealth)
             if (_parts[(int)part.partType] != part)
                 return 0f; // a part from another plane
 
@@ -255,7 +259,7 @@ namespace WingingIt.Flight
         /// </summary>
         public float HealFraction(float fraction, UnityEngine.Object source = null)
         {
-            if (!_plane.IsAlive || fraction <= 0f)
+            if (!_plane.IsAlive || fraction <= 0f || _plane.Role != SimRole.Authority)
                 return 0f;
             float total = 0f;
             foreach (var part in _parts)
@@ -266,6 +270,65 @@ namespace WingingIt.Flight
             UpdateBodyState();
             Healed?.Invoke(this, total, source);
             return total;
+        }
+
+        static readonly List<PartDamageInfo> s_serverHits = new();
+
+        /// <summary>
+        /// Network client: sets every part to the HP the server says (<paramref name="fractions"/>: each part's share of
+        /// its max HP, indexed by <see cref="PlanePartType"/>), as if the damage had happened here: a lost part breaks
+        /// off, the handling and <see cref="BodyState"/> follow, and <see cref="Damaged"/> / <see cref="PartDestroyed"/>
+        /// fire (with no source, at the part: the server's hits are drawn on their own). Healed and reattached parts come
+        /// back the same way. A body at 0 doesn't crash the plane here; the server's death comes with the same snapshot.
+        /// </summary>
+        public void ApplyServerHealth(IReadOnlyList<float> fractions)
+        {
+            if (!_plane.IsAlive || _plane.Role == SimRole.Authority)
+                return;
+            bool changed = false;
+            float healed = 0f;
+            s_serverHits.Clear();
+            foreach (var part in _parts)
+            {
+                if (part == null)
+                    continue;
+                float health = Mathf.Clamp01(fractions[(int)part.partType]) * part.MaxHealth;
+                float delta = health - part.Health;
+                if (Mathf.Abs(delta) < 1e-3f)
+                    continue;
+                changed = true;
+                if (delta > 0f && part.IsDetached)
+                    part.SetDetached(false);
+                part.SetHealth(health);
+                if (delta > 0f)
+                {
+                    healed += delta;
+                    continue;
+                }
+                if (part.IsDestroyed && part.CanDetach)
+                    part.SetDetached(true);
+                s_serverHits.Add(new PartDamageInfo(part, -delta, part.transform.position, null));
+            }
+            if (!changed)
+                return;
+
+            ApplyFlightEffects();
+            UpdateBodyState();
+            foreach (var info in s_serverHits)
+            {
+                Damaged?.Invoke(this, info);
+                if (info.Part.IsDestroyed)
+                {
+                    PartDestroyed?.Invoke(this, info);
+                    AnyPartDestroyed?.Invoke(this, info);
+                }
+            }
+            if (healed > 0f)
+            {
+                Healed?.Invoke(this, healed, null);
+                if (IsFullHealth)
+                    Restored?.Invoke(this);
+            }
         }
 
         void RecordAttacker(UnityEngine.Object source)

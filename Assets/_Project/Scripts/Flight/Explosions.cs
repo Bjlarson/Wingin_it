@@ -52,19 +52,57 @@ namespace WingingIt.Flight
         /// </summary>
         public static void PlayBlast(Vector3 point, Collider surface, float splashRadius)
         {
+            var kind = ClassifyBlast(surface, point, out var ground);
+            PlayBlast(point, kind, ground, splashRadius);
+        }
+
+        /// <summary>What a blast at <paramref name="point"/> on <paramref name="surface"/> went off on (see <see cref="PlayBlast(Vector3, Collider, float)"/>).</summary>
+        public static BlastSurface ClassifyBlast(Collider surface, Vector3 point, out GroundSurface ground)
+        {
+            ground = GroundSurface.None;
             if (surface == null || PlanePart.TryGetFromCollider(surface, out _))
+                return BlastSurface.Air;
+            if (PlaneController.IsWater(surface))
+                return BlastSurface.Water;
+            ground = EffectsSurface.Classify(surface, point);
+            return BlastSurface.Ground;
+        }
+
+        /// <summary>The blast effect for a surface already worked out (a network client draws the server's blasts this way).</summary>
+        public static void PlayBlast(Vector3 point, BlastSurface surface, GroundSurface ground, float splashRadius)
+        {
+            switch (surface)
             {
-                Vfx.Play(VfxKind.ExplosionAir, point, splashRadius / 7f);
+                case BlastSurface.Water:
+                    Vfx.Play(VfxKind.WaterSplash, point, splashRadius / 14f);
+                    Vfx.Play(VfxKind.ExplosionAir, point, splashRadius / 14f);
+                    break;
+                case BlastSurface.Ground:
+                    PlayGround(point, ground, splashRadius / 12f);
+                    break;
+                default:
+                    Vfx.Play(VfxKind.ExplosionAir, point, splashRadius / 7f);
+                    break;
             }
-            else if (PlaneController.IsWater(surface))
-            {
-                Vfx.Play(VfxKind.WaterSplash, point, splashRadius / 14f);
-                Vfx.Play(VfxKind.ExplosionAir, point, splashRadius / 14f);
-            }
-            else
-            {
-                PlayGround(point, EffectsSurface.Classify(surface, point), splashRadius / 12f);
-            }
+        }
+
+        /// <summary>
+        /// The plane a blast is drawn beside on network clients: <paramref name="direct"/> if it hit one, else the nearest
+        /// in <paramref name="splash"/> (null: none).
+        /// </summary>
+        public static PlaneController BlastAnchor(PlaneHealth direct, Dictionary<PlaneHealth, float> splash)
+        {
+            if (direct != null)
+                return direct.Plane;
+            PlaneHealth nearest = null;
+            float best = float.MaxValue;
+            foreach (var (health, distance) in splash)
+                if (distance < best)
+                {
+                    best = distance;
+                    nearest = health;
+                }
+            return nearest != null ? nearest.Plane : null;
         }
 
         /// <summary>A ground blast whose dust and dirt take the colour of <paramref name="ground"/> (sand on a beach, soil on grass).</summary>

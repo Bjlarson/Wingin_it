@@ -10,6 +10,8 @@ namespace WingingIt.Match
     /// <see cref="BannerBoard"/> every plane's place each frame and turns what it reports into the world: the carrier's drag
     /// and shut-off Boost, Afterburner and repair, the cloth towed on its cable, and the capture score. A carrier that is
     /// destroyed in any way drops its banner (<see cref="CarrierDown"/>). <see cref="MatchManager"/> owns one while a Banner match is on.
+    /// On a network client the server's board is the truth: the client's world isn't ticked, its board is set from the
+    /// server's (<see cref="BannerBoard.SetServer"/>) and the server's events are played into it (<see cref="ApplyServer"/>).
     /// </summary>
     public sealed class BannerWorld
     {
@@ -79,6 +81,36 @@ namespace WingingIt.Match
             Board.CarrierDown(victim, down, _events);
             foreach (var e in _events)
                 Apply(e);
+        }
+
+        /// <summary>
+        /// Network client: the server's events since its last sync, after its board has been set: each is played into the
+        /// world as if it happened here (the cloth, the carrier's drag, <see cref="EventApplied"/> for callouts), then
+        /// every cloth is put where the board says, in case an event was missed (joining mid-match).
+        /// </summary>
+        public void ApplyServer(IReadOnlyList<BannerEvent> events)
+        {
+            foreach (var e in events)
+                Apply(e);
+            for (int t = 0; t < _cloths.Length; t++)
+            {
+                var b = Board.Get(t);
+                var cloth = _cloths[t];
+                if (cloth == null)
+                    continue;
+                switch (b.State)
+                {
+                    case BannerState.Carried when cloth.Where != TowedBanner.Place.Towed || cloth.Carrier != b.Carrier as PlaneController:
+                        cloth.Tow(b.Carrier as PlaneController);
+                        break;
+                    case BannerState.Dropped when cloth.Where != TowedBanner.Place.Lying:
+                        cloth.Drop(b.DropPosition);
+                        break;
+                    case BannerState.Home when cloth.Where != TowedBanner.Place.Home:
+                        cloth.GoHome();
+                        break;
+                }
+            }
         }
 
         void Apply(in BannerEvent e)

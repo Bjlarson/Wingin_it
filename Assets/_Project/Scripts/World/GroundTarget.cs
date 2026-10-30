@@ -42,6 +42,11 @@ namespace WingingIt.World
         public float RebuildDelay => rebuildDelay;
         /// <summary>Seconds until a wreck rebuilds (0 while intact).</summary>
         public float RebuildTimeLeft => IsDestroyed ? Mathf.Max(0f, _rebuildTimer) : 0f;
+        /// <summary>
+        /// On a network client: the server's HP is the truth (<see cref="SetServerHealth"/>), so a wreck waits for the
+        /// server's rebuild instead of rebuilding itself (its timer still runs, for the HUD).
+        /// </summary>
+        public bool ServerDriven { get; set; }
 
         public void Configure(string name, float health, Renderer[] targetRenderers)
         {
@@ -80,6 +85,31 @@ namespace WingingIt.World
             return taken;
         }
 
+        /// <summary>
+        /// Takes the server's HP (a share of full): wrecks or rebuilds it here as the server did, with the usual
+        /// effects and events. Nothing else happens when it already matches.
+        /// </summary>
+        public void SetServerHealth(float fraction)
+        {
+            float health = Mathf.Clamp01(fraction) * maxHealth;
+            if (health <= 0f)
+            {
+                if (IsDestroyed)
+                    return;
+                float taken = Health;
+                Health = 0f;
+                Damaged?.Invoke(this, taken);
+                Wreck(null);
+                return;
+            }
+            if (IsDestroyed)
+                Rebuild();
+            float lost = Health - health;
+            Health = health;
+            if (lost > 0f)
+                Damaged?.Invoke(this, lost);
+        }
+
         /// <summary>Back to full HP and intact.</summary>
         public void Rebuild()
         {
@@ -110,7 +140,7 @@ namespace WingingIt.World
         {
             if (!IsDestroyed)
                 return;
-            if (rebuildDelay > 0f && (_rebuildTimer -= Time.deltaTime) <= 0f)
+            if (rebuildDelay > 0f && (_rebuildTimer -= Time.deltaTime) <= 0f && !ServerDriven)
                 Rebuild();
         }
 
@@ -154,7 +184,12 @@ namespace WingingIt.World
             float best = float.MaxValue;
             foreach (var col in _colliders)
                 if (col != null && col.enabled)
-                    best = Mathf.Min(best, Vector3.Distance(point, col.ClosestPoint(point)));
+                {
+                    // ClosestPoint can't do a concave mesh and hands the point straight back (distance 0, so every blast
+                    // on the map would hit it): its bounds will do.
+                    Vector3 closest = col is MeshCollider { convex: false } ? col.bounds.ClosestPoint(point) : col.ClosestPoint(point);
+                    best = Mathf.Min(best, Vector3.Distance(point, closest));
+                }
             return best == float.MaxValue ? Vector3.Distance(point, transform.position) : best;
         }
 

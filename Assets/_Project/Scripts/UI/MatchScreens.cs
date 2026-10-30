@@ -7,6 +7,7 @@ using WingingIt.Bots;
 using WingingIt.CameraSystem;
 using WingingIt.Flight;
 using WingingIt.Maps;
+using WingingIt.Net;
 using WingingIt.Match;
 using WingingIt.Settings;
 using static WingingIt.UI.GlassGUI;
@@ -66,6 +67,14 @@ namespace WingingIt.UI
         bool _leaveArmed;    // LEAVE MATCH pressed once: the next press confirms
         object _screen;
         float _shownAt;
+
+        const string OnlinePref = "menu.online";
+        /// <summary>The game mode screen queues for an online match (FIND MATCH) instead of starting one with bots here.</summary>
+        static bool Online
+        {
+            get => PlayerPrefs.GetInt(OnlinePref, 0) == 1;
+            set => PlayerPrefs.SetInt(OnlinePref, value ? 1 : 0);
+        }
 
         static bool CanQuit => !Application.isMobilePlatform && Application.platform != RuntimePlatform.WebGLPlayer;
 
@@ -153,7 +162,17 @@ namespace WingingIt.UI
 
             int pos = Mathf.Max(0, _cards.IndexOf(_mode));
             var mode = GameModeInfo.All[_cards[pos]];
-            if (_nav.Up || _nav.Down)
+            if (QuickJoin.IsBusy)
+            {
+                if (_nav.Confirm || _nav.Back)
+                    QuickJoin.Cancel(); // the card's CANCEL
+                return;
+            }
+            if (_nav.PrevTab || _nav.NextTab)
+                SetOnline(!Online);
+            if (Online)
+                _modeRow = 0; // the server sets the length and the bots
+            else if (_nav.Up || _nav.Down)
             {
                 // rows: 0 the card, 1 TIME (if the mode has options), 2 BOTS (if it has difficulty)
                 var rows = new List<int> { 0 };
@@ -230,10 +249,24 @@ namespace WingingIt.UI
                 MenuPilot.Current.Showcase = false;
         }
 
+        void SetOnline(bool online)
+        {
+            Online = online;
+            QuickJoin.Clear();
+            _modeRow = 0;
+        }
+
         void ConfirmMode()
         {
             if (!GameModeInfo.All[_mode].IsPlayable)
                 return; // in development: the card shows, PLAY doesn't
+            if (Online)
+            {
+                // Online: no map pick or class select here; the server has the map, and the plane is the last one picked.
+                QuickJoin.Clear();
+                QuickJoin.Find(GameModeInfo.All[_mode].Id, match.SelectedClass);
+                return;
+            }
             match.SelectMode(_mode);
             _front = Front.Map;
             _map = match.MapIndex;
@@ -641,6 +674,7 @@ namespace WingingIt.UI
         {
             _g.Fill(_bleed, Alpha(Dim, 0.25f));
             _g.Shadowed(new Rect(0f, 110f, width, 60f), "GAME MODE", _g.Title, 8f, TextAnchor.MiddleCenter, Color.white);
+            DrawOnlineToggle(width);
 
             int n = _cards.Count;
             float total = n * CardW + (n - 1) * CardGap;
@@ -676,7 +710,10 @@ namespace WingingIt.UI
 
                 float y = head.yMax + 262f;
                 Fact(card, y, "PLAYERS", mode.Players);
-                if (mode.HasLengthOptions)
+                bool online = Online;
+                if (online)
+                    Fact(card, y + 34f, "BOTS", "FILL EMPTY PLACES");
+                else if (mode.HasLengthOptions)
                 {
                     // TIME: the round lengths as chips, label on the left
                     _g.Tracked(new Rect(card.x + 28f, y + 34f, 90f, 30f), "TIME", _g.Hint, 2.4f, TextAnchor.MiddleLeft, Steel);
@@ -707,7 +744,7 @@ namespace WingingIt.UI
                     Fact(card, y + 34f, "LENGTH", $"{Mathf.FloorToInt(len / 60f)}:{Mathf.RoundToInt(len % 60f):00}");
                 }
 
-                if (mode.HasBotDifficulty)
+                if (mode.HasBotDifficulty && !online)
                 {
                     // BOTS, then the three levels as chips across the card; each mode keeps its own
                     _g.Tracked(new Rect(card.x + 28f, y + 70f, card.width - 56f, 26f), "BOTS", _g.Hint, 2.4f, TextAnchor.MiddleLeft, Steel);
@@ -734,9 +771,24 @@ namespace WingingIt.UI
                 }
 
                 var play = new Rect(card.x, card.yMax - 78f, card.width, 56f);
-                if (!mode.IsPlayable)
+                bool queued = online && selected && QuickJoin.Current != QuickJoin.State.Idle;
+                if (queued)
+                {
+                    // FINDING MATCH… (or why it stopped) over the card's button, which cancels
+                    _g.Tracked(new Rect(card.x + 28f, play.y - 40f, card.width - 56f, 32f), QuickJoin.Status, _g.Hint, 2f,
+                        TextAnchor.MiddleCenter, QuickJoin.Current == QuickJoin.State.Failed ? new Color(1f, 0.82f, 0.3f) : Color.white);
+                    bool busy = QuickJoin.IsBusy;
+                    if (_g.Button(play, busy ? "CANCEL" : "TRY AGAIN", _nav.Glyph(busy ? "ESC" : "ENTER", busy ? "B" : "A"), true, false, true))
+                    {
+                        if (busy)
+                            QuickJoin.Cancel();
+                        else
+                            ConfirmMode();
+                    }
+                }
+                else if (!mode.IsPlayable)
                     _g.Button(play, "IN DEVELOPMENT", null, false, true, true, TextAnchor.MiddleCenter);
-                else if (_g.Button(play, "PLAY", _nav.Glyph("ENTER", "A"), selected && _modeRow == 0, false, true))
+                else if (_g.Button(play, online ? "FIND MATCH" : "PLAY", _nav.Glyph("ENTER", "A"), selected && _modeRow == 0, false, true))
                 {
                     _mode = i;
                     ConfirmMode();
@@ -752,9 +804,27 @@ namespace WingingIt.UI
                 BackToMain();
             GUI.matrix = old;
             if (n == 1)
-                HintStrip(width, "ARROWS  BOTS    ENTER  PLAY    ESC  BACK", "D-PAD  BOTS    A  PLAY    B  BACK");
+                HintStrip(width, "Q / E  ONLINE    ARROWS  BOTS    ENTER  PLAY    ESC  BACK", "LB / RB  ONLINE    D-PAD  BOTS    A  PLAY    B  BACK");
             else
-                HintStrip(width, "LEFT / RIGHT  MODE    UP / DOWN  TIME / BOTS    ENTER  PLAY    ESC  BACK", "D-PAD  MODE / TIME / BOTS    A  PLAY    B  BACK");
+                HintStrip(width, "Q / E  ONLINE    LEFT / RIGHT  MODE    UP / DOWN  TIME / BOTS    ENTER  PLAY    ESC  BACK", "LB / RB  ONLINE    D-PAD  MODE / TIME / BOTS    A  PLAY    B  BACK");
+        }
+
+        /// <summary>OFFLINE / ONLINE under the title: Q / E (LB / RB) or a click switches.</summary>
+        void DrawOnlineToggle(float width)
+        {
+            string[] labels = { "OFFLINE", "ONLINE" };
+            float w = 170f, x = width / 2f - w;
+            for (int k = 0; k < 2; k++)
+            {
+                var chip = new Rect(x + k * w + 4f, 176f, w - 8f, 38f);
+                bool on = Online == (k == 1);
+                if (on)
+                    _g.RoundFill(chip, 6f, Alpha(Color.white, 0.14f));
+                _g.RoundStroke(chip, 6f, 1f, Alpha(Color.white, on ? 0.6f : 0.12f));
+                _g.Tracked(chip, labels[k], _g.Hint, 2f, TextAnchor.MiddleCenter, on ? Color.white : Alpha(White, 0.6f));
+                if (GUI.Button(chip, GUIContent.none, GUIStyle.none) && !QuickJoin.IsBusy)
+                    SetOnline(k == 1);
+            }
         }
 
         // ---------- Map select ----------

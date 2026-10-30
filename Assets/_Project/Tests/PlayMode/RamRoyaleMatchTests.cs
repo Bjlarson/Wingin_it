@@ -288,15 +288,16 @@ namespace WingingIt.Tests
             var states = new System.Collections.Generic.Dictionary<WingingIt.Bots.BotState, float>();
 
             Time.timeScale = 4f;
-            for (float t = 0f; t < 120f && _match.Phase == MatchPhase.Playing; t += Time.fixedDeltaTime)
+            // Frame by frame: the last plane flying freezes time, and a fixed step would never come to see it.
+            for (float t = 0f; t < 120f && _match.Phase == MatchPhase.Playing; t += Time.deltaTime)
             {
-                yield return new WaitForFixedUpdate();
+                yield return null;
                 foreach (var b in WingingIt.Bots.BotBrain.All)
                 {
                     if (!b.Pilot.Plane.IsAlive)
                         continue; // a wreck keeps its last state
                     states.TryGetValue(b.State, out float s);
-                    states[b.State] = s + Time.fixedDeltaTime;
+                    states[b.State] = s + Time.deltaTime;
                 }
             }
             Time.timeScale = 1f;

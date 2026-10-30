@@ -223,9 +223,20 @@ namespace WingingIt.Flight
 
         void LateUpdate()
         {
+            UpdateRenderOffset();
             UpdateDamageSmoke();
             UpdateGear();
             UpdateTeamColor();
+        }
+
+        /// <summary>Draws the model at the plane's render pose (a network correction fading out), not its transform.</summary>
+        void UpdateRenderOffset()
+        {
+            if (modelRoot == null || modelRoot.parent != transform)
+                return;
+            Quaternion inverse = Quaternion.Inverse(transform.rotation);
+            modelRoot.localPosition = inverse * plane.RenderOffset;
+            modelRoot.localRotation = inverse * plane.RenderRotationOffset * transform.rotation;
         }
 
         /// <summary>Tints the team zones whenever the team (or its color setting) changes.</summary>

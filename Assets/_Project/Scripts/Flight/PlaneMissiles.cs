@@ -39,11 +39,17 @@ namespace WingingIt.Flight
     /// at a limited turn rate. Turning hard for <see cref="MissileStats.evadeTime"/> once it is within
     /// <see cref="MissileStats.evadeRange"/>, or getting outside its seeker cone, shakes it off for good. Missiles explode on contact, on passing close to their target, or at max range,
     /// damaging the part hit and splashing the body of every plane near the blast.
+    /// Over the network see <see cref="IOrdnance"/>: the lock and the launch are the server's (a client's lock comes from
+    /// it, <see cref="SetServerLock"/>), and so is a missile losing its target.
     /// </summary>
     [DefaultExecutionOrder(10)] // after PlaneController, so missiles leave from this step's pose
     [RequireComponent(typeof(PlaneController))]
-    public class PlaneMissiles : MonoBehaviour
+    public class PlaneMissiles : MonoBehaviour, IOrdnance
     {
+        /// <summary>A network client's copy of someone else's missile lives this much longer, so the server's blast ends it.</summary>
+        const float RemoteGrace = 0.5f;
+        /// <summary>How many of our own missiles' numbers a client remembers having blasted itself, so the server's blast isn't shown twice.</summary>
+        const int BlastedHereMemory = 8;
         static readonly RaycastHit[] HitBuffer = new RaycastHit[16];
         static readonly Dictionary<PlaneHealth, float> SplashTargets = new();
         static readonly List<PlaneMissiles> _all = new();
@@ -70,12 +76,14 @@ namespace WingingIt.Flight
             public Vector3 TargetHeading;
             /// <summary>Seconds of hard turning by the target so far (see <see cref="MissileStats.evadeTime"/>).</summary>
             public float EvadeTime;
+            public int Number;
             public Transform Visual;
         }
 
         PlaneController _plane;
         PlaneHealth _health;
         readonly List<Missile> _missiles = new();
+        readonly Queue<int> _blastedHere = new();
         Transform _visualRoot;
         float _cooldown;
         bool _triggerLatched;
@@ -88,6 +96,7 @@ namespace WingingIt.Flight
         public event Action<PlaneMissiles, Vector3> Exploded;
         /// <summary>Raised when a missile's target slips out of its seeker (a dodge), with the plane that got away.</summary>
         public event Action<PlaneMissiles, PlaneController> Evaded;
+        public event Action<OrdnanceEvent> Broadcast;
 
         /// <summary>Every enabled launcher, for missile warnings.</summary>
         public static IReadOnlyList<PlaneMissiles> All => _all;
@@ -107,6 +116,10 @@ namespace WingingIt.Flight
         /// <summary>0..1 lock progress on <see cref="LockTarget"/> (1 = locked).</summary>
         public float LockProgress { get; private set; }
         public bool IsLocked => LockTarget != null && LockProgress >= 1f;
+        public WeaponKind Kind => WeaponKind.Missiles;
+        public int Launches { get; private set; }
+        /// <summary>No: a launch needs the server's lock, so even our own missiles come from the server's launch.</summary>
+        public bool PredictsLaunches => false;
 
         void Awake()
         {
@@ -151,6 +164,77 @@ namespace WingingIt.Flight
         {
             Ammo = MaxAmmo;
             _cooldown = 0f;
+        }
+
+        public void SetServerAmmo(int ammo) => Ammo = Mathf.Clamp(ammo, 0, MaxAmmo);
+
+        public void ReportServerHit(PlaneHealth target, PartDamageInfo info) => HitPlane?.Invoke(this, target, info);
+
+        /// <summary>Network client: the lock as the server has it (<paramref name="target"/> null: none).</summary>
+        public void SetServerLock(PlaneController target, float progress)
+        {
+            if (_plane.Role == SimRole.Authority)
+                return;
+            LockTarget = target;
+            LockProgress = target != null ? Mathf.Clamp01(progress) : 0f;
+        }
+
+        public void ShowServerEvent(in OrdnanceEvent e, float age)
+        {
+            if (_plane.Role == SimRole.Authority)
+                return;
+            var s = Stats;
+            int number = e.Number;
+            switch (e.Kind)
+            {
+                case OrdnanceEventKind.Launch:
+                    if (number <= Launches)
+                        return; // already have it
+                    Launches = number;
+                    float speed = e.Velocity.magnitude;
+                    Vector3 dir = speed > 1e-3f ? e.Velocity / speed : _plane.Rotation * Vector3.forward;
+                    var m = new Missile
+                    {
+                        Position = e.Point,
+                        Direction = dir,
+                        Speed = Mathf.Max(speed, 1f),
+                        Target = e.Plane,
+                        Number = number,
+                        Visual = ProjectileVisuals.Create("Missile", _visualRoot, e.Point, dir, s.missileLength, s.missileWidth,
+                            missileMaterial, flameMaterial, smokeMaterial, smokeTime: 1.5f, smokeEndWidth: 2.2f, missileModel, puffTrail: 1f),
+                    };
+                    // Fly it on as far as it has come, in whole steps so it steers as the server's did.
+                    float step = Time.fixedDeltaTime;
+                    for (float left = age; left > 1e-4f; left -= step)
+                        if (!Step(m, s, Mathf.Min(step, left)))
+                        {
+                            ProjectileVisuals.Release(m.Visual);
+                            return;
+                        }
+                    _missiles.Add(m);
+                    break;
+                case OrdnanceEventKind.Blast:
+                    if (_blastedHere.Contains(number))
+                        return; // ours, already burst here
+                    for (int i = _missiles.Count - 1; i >= 0; i--)
+                        if (_missiles[i].Number == number)
+                        {
+                            ProjectileVisuals.Release(_missiles[i].Visual);
+                            _missiles.RemoveAt(i);
+                        }
+                    Explosions.PlayBlast(e.Point, e.Surface, e.Ground, s.splashRadius);
+                    Exploded?.Invoke(this, e.Point);
+                    break;
+                case OrdnanceEventKind.Lost:
+                    foreach (var missile in _missiles)
+                        if (missile.Number == number && missile.Target != null)
+                        {
+                            var target = missile.Target;
+                            missile.Target = null;
+                            Evaded?.Invoke(this, target);
+                        }
+                    break;
+            }
         }
 
         /// <summary>
@@ -209,6 +293,8 @@ namespace WingingIt.Flight
                     m.Target = null;
                     shaken++;
                     launcher.Evaded?.Invoke(launcher, target);
+                    if (launcher._plane.Role == SimRole.Authority)
+                        launcher.Broadcast?.Invoke(OrdnanceEvent.Lost(m.Number));
                 }
             }
             return shaken;
@@ -241,6 +327,12 @@ namespace WingingIt.Flight
 
         void UpdateLock(MissileStats s, float dt)
         {
+            if (_plane.Role != SimRole.Authority)
+            {
+                if (!_plane.IsAlive)
+                    ClearLock(); // a wreck's snapshots don't carry it, and it locks nobody
+                return; // the server's (SetServerLock)
+            }
             if (!_plane.IsAlive || Ammo <= 0 || !IsEquipped)
             {
                 ClearLock(); // no lock (and no warning for the target) with nothing to fire
@@ -320,6 +412,8 @@ namespace WingingIt.Flight
         {
             if (_cooldown > 0f)
                 _cooldown -= dt;
+            if (_plane.Role != SimRole.Authority)
+                return; // launched on the server's lock; it comes back as a launch (ShowServerEvent)
 
             // One missile per press: the trigger has to be released before the next launch.
             bool held = _plane.IsAlive && IsEquipped && _plane.CurrentInput.FireMissile;
@@ -342,18 +436,23 @@ namespace WingingIt.Flight
         {
             var s = Stats;
             Ammo--;
+            Launches++;
             _cooldown = s.launchCooldown;
             Vector3 origin = LaunchOrigin();
-            _missiles.Add(new Missile
+            var m = new Missile
             {
                 Position = origin,
                 Direction = dir,
                 Speed = Mathf.Max(_plane.Speed, 1f),
                 Target = target,
+                Number = Launches,
                 Visual = ProjectileVisuals.Create("Missile", _visualRoot, origin, dir, s.missileLength, s.missileWidth,
                     missileMaterial, flameMaterial, smokeMaterial, smokeTime: 1.5f, smokeEndWidth: 2.2f, missileModel, puffTrail: 1f),
-            });
+            };
+            _missiles.Add(m);
             Fired?.Invoke(this, target);
+            if (_plane.Role == SimRole.Authority)
+                Broadcast?.Invoke(OrdnanceEvent.Launch(m.Number, origin, dir * m.Speed, target));
         }
 
         // ------------------------------------------------------------------ flight
@@ -370,19 +469,25 @@ namespace WingingIt.Flight
             }
         }
 
-        /// <summary>Moves one missile. Returns false once it has exploded.</summary>
+        /// <summary>
+        /// Moves one missile. Returns false once it has exploded. On a network client the missile loses its target only
+        /// on the server's word; a copy of someone else's missile hits nothing here and flies until the server's blast
+        /// (or quietly runs out), while our own bursts here as it would on the server.
+        /// </summary>
         bool Step(Missile m, MissileStats s, float dt)
         {
             m.Age += dt;
             bool armed = m.Age >= s.armDelay;
+            bool authority = _plane.Role == SimRole.Authority, remote = _plane.Role == SimRole.Interpolated;
             var target = m.Target;
             if (target != null && (!target.isActiveAndEnabled || !target.IsAlive))
                 target = m.Target = null; // already dead: fly on
             if (target != null && armed)
             {
                 // The seeker also loses a target that hides behind or inside thick cloud.
-                if (MissileGuidance.InCone(m.Position, m.Direction, target.Position, s.seekerAngle) &&
-                    CloudCover.CanSee(m.Position, target.Position) && !Evading(m, target, s, dt))
+                bool tracking = MissileGuidance.InCone(m.Position, m.Direction, target.Position, s.seekerAngle) &&
+                    CloudCover.CanSee(m.Position, target.Position) && !Evading(m, target, s, dt);
+                if (tracking || !authority)
                 {
                     m.Direction = MissileGuidance.Steer(m.Direction, m.Position, m.Speed, target.Position,
                         target.Velocity, s.turnRate, dt);
@@ -391,6 +496,7 @@ namespace WingingIt.Flight
                 {
                     m.Target = null; // shaken off: lost for good
                     Evaded?.Invoke(this, target);
+                    Broadcast?.Invoke(OrdnanceEvent.Lost(m.Number));
                     target = null;
                 }
             }
@@ -398,14 +504,14 @@ namespace WingingIt.Flight
             m.Speed = Mathf.MoveTowards(m.Speed, s.missileSpeed, s.acceleration * dt);
             Vector3 move = m.Direction * (m.Speed * dt);
             float distance = move.magnitude;
-            if (distance > 1e-4f && TryHit(m.Position, m.Direction, distance, s.missileRadius, out var hit))
+            if (!remote && distance > 1e-4f && TryHit(m.Position, m.Direction, distance, s.missileRadius, out var hit))
             {
-                Explode(hit.point, hit.collider);
+                Explode(m.Number, hit.point, hit.collider);
                 return false;
             }
 
             // Proximity fuse: did we pass close to the target during this step (both of us moving)?
-            if (target != null && armed && s.proximityRadius > 0f)
+            if (!remote && target != null && armed && s.proximityRadius > 0f)
             {
                 Vector3 targetEnd = target.Position;
                 Vector3 targetStart = targetEnd - target.Velocity * dt;
@@ -414,15 +520,16 @@ namespace WingingIt.Flight
                 if (miss <= s.proximityRadius)
                 {
                     // Blow up where the missile was at the closest moment.
-                    Explode(m.Position + move * t, null);
+                    Explode(m.Number, m.Position + move * t, null);
                     return false;
                 }
             }
 
             m.Position += move;
-            if (m.Age < s.lifetime)
+            if (m.Age < s.lifetime + (remote ? RemoteGrace : 0f))
                 return true;
-            Explode(m.Position, null); // self-destruct at max range
+            if (!remote)
+                Explode(m.Number, m.Position, null); // self-destruct at max range
             return false;
         }
 
@@ -470,10 +577,22 @@ namespace WingingIt.Flight
             return found;
         }
 
-        /// <summary>Direct damage to the part hit (if any), then splash damage to the body of every plane in the blast.</summary>
-        void Explode(Vector3 point, Collider directHit)
+        /// <summary>
+        /// Direct damage to the part hit (if any), then splash damage to the body of every plane in the blast. On a
+        /// network client only the blast shows (the damage is the server's), and the server's blast of it won't.
+        /// </summary>
+        void Explode(int number, Vector3 point, Collider directHit)
         {
             var s = Stats;
+            if (_plane.Role != SimRole.Authority)
+            {
+                if (_blastedHere.Count >= BlastedHereMemory)
+                    _blastedHere.Dequeue();
+                _blastedHere.Enqueue(number);
+                Explosions.PlayBlast(point, directHit, s.splashRadius);
+                Exploded?.Invoke(this, point);
+                return;
+            }
             PlaneHealth directHealth = null;
             if (directHit != null && PlanePart.TryGetFromCollider(directHit, out var part))
             {
@@ -486,12 +605,18 @@ namespace WingingIt.Flight
             if (directHealth != null)
                 SplashTargets[directHealth] = 0f;
             Explosions.FindPlanesInRadius(point, s.splashRadius, transform, SplashTargets); // never splash ourselves
+            var anchor = Explosions.BlastAnchor(directHealth, SplashTargets);
             foreach (var (health, distance) in SplashTargets)
                 Damage(health, health.GetPart(PlanePartType.Body), s.SplashDamageAt(distance), point);
             SplashTargets.Clear();
 
-            Explosions.PlayBlast(point, directHit, s.splashRadius);
+            var surface = Explosions.ClassifyBlast(directHit, point, out var ground);
+            Explosions.PlayBlast(point, surface, ground, s.splashRadius);
             Exploded?.Invoke(this, point);
+            Broadcast?.Invoke(new OrdnanceEvent
+            {
+                Kind = OrdnanceEventKind.Blast, Number = number, Point = point, Plane = anchor, Surface = surface, Ground = ground,
+            });
         }
 
         void Damage(PlaneHealth health, PlanePart part, float amount, Vector3 point)

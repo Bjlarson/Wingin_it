@@ -192,7 +192,9 @@ namespace WingingIt.CameraSystem
                 return;
 
             float dt = Time.deltaTime;
-            Transform plane = target.transform;
+            // The drawn pose: a network correction glides instead of jerking the view (PlaneController.RenderPosition).
+            Vector3 planePosition = target.RenderPosition;
+            Quaternion planeRotation = target.RenderRotation;
 
             // Free look: stick or held button; otherwise spring back to center.
             if (_stickLook.sqrMagnitude > 0.01f)
@@ -207,8 +209,8 @@ namespace WingingIt.CameraSystem
                 _lookPitch = Mathf.Lerp(_lookPitch, 0f, k);
             }
 
-            Vector3 desiredUp = Vector3.Slerp(Vector3.up, plane.up, rollFollow);
-            Quaternion chaseTarget = Quaternion.LookRotation(plane.forward, desiredUp);
+            Vector3 desiredUp = Vector3.Slerp(Vector3.up, planeRotation * Vector3.up, rollFollow);
+            Quaternion chaseTarget = Quaternion.LookRotation(planeRotation * Vector3.forward, desiredUp);
             _chaseRotation = Quaternion.Slerp(_chaseRotation, chaseTarget, 1f - Mathf.Exp(-chaseRotationSmoothing * dt));
 
             if ((!MouseAimMode && !FreeLookHeld) || Spectating)
@@ -216,17 +218,17 @@ namespace WingingIt.CameraSystem
 
             // Locked to the plane: the view is the plane's own orientation, so the camera spins with it.
             Quaternion baseView = Spectating ? _chaseRotation
-                : _lockToPlane && target.IsAlive ? plane.rotation
+                : _lockToPlane && target.IsAlive ? planeRotation
                 : MouseAimMode ? AimRotation : _chaseRotation;
             if (_lockToPlane && !Spectating)
-                _chaseRotation = plane.rotation; // no swing-back when switching the setting off
+                _chaseRotation = planeRotation; // no swing-back when switching the setting off
             Quaternion view = baseView * Quaternion.Euler(-_lookPitch, _lookYaw, 0f);
 
             // The dead plane's transform stays where it died, so the camera holds on the explosion and backs away.
             float deathTarget = target.IsAlive ? 0f : 1f;
             _deathBlend = Mathf.Lerp(_deathBlend, deathTarget, 1f - Mathf.Exp(-deathPullbackSpeed * dt));
             float scale = (target.Stats != null ? target.Stats.visualScale : 1f) * Mathf.Lerp(1f, deathPullback, _deathBlend);
-            Vector3 pivot = plane.position;
+            Vector3 pivot = planePosition;
             Vector3 camPos = pivot + view * (offset * scale);
             Vector3 lookPoint = pivot + view * Vector3.forward * lookAheadDistance;
             transform.SetPositionAndRotation(camPos, Quaternion.LookRotation(lookPoint - camPos, view * Vector3.up));
