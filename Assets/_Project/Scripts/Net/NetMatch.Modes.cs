@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Text;
 using Unity.Netcode;
 using UnityEngine;
+using WingingIt.Bots;
 using WingingIt.Flight;
 using WingingIt.Match;
 using WingingIt.World;
@@ -54,7 +55,7 @@ namespace WingingIt.Net
             EndModeWorld();
             if (_mode is BannerMode banner)
                 UseBanners(BannerWorld.Create(banner, _teams));
-            else if (_mode is DominationMode domination)
+            else if (_mode.CaptureFields is { } domination)
                 UseFields(DominationWorld.Create(domination));
             if (_banners != null || _fields != null)
                 Debug.Log($"[Net] mode: {ModeText()}");
@@ -250,7 +251,7 @@ namespace WingingIt.Net
 
         void ApplyFields(in FieldSync sync)
         {
-            if (!InPlay || _session.GameMode is not DominationMode domination)
+            if (!InPlay || _session.GameMode.CaptureFields is not { } domination)
                 return;
             if (_fields == null)
                 UseFields(DominationWorld.Create(domination));
@@ -382,8 +383,26 @@ namespace WingingIt.Net
                             ? $"{body.NormalizedHealth * 100f:F0}" : "-");
                 }
                 var mode = _fields.Mode;
-                if (mode.HoldingAll >= 0)
+                if (mode.HoldAllToWin > 0f && mode.HoldingAll >= 0)
                     text.Append($"; {NetMatchView.TeamName(mode.HoldingAll)} holds all {mode.HoldingAllTime:F0} s");
+                if (_serving)
+                {
+                    // The server's bots on field duty (live ones): capturers (and how many are flying a capture landing), cover, bombers.
+                    int capturing = 0, landing = 0, cover = 0, bombing = 0;
+                    foreach (var plane in PlaneController.All)
+                        if (plane.IsAlive && plane.TryGetComponent<BotBrain>(out var bot))
+                            switch (bot.DominationDuty)
+                            {
+                                case DominationDuty.Capture:
+                                    capturing++;
+                                    if (bot.IsCapturing)
+                                        landing++;
+                                    break;
+                                case DominationDuty.Cover: cover++; break;
+                                case DominationDuty.BombTower: bombing++; break;
+                            }
+                    text.Append($"; bots {capturing} capture ({landing} landing), {cover} cover, {bombing} bomb");
+                }
             }
             if (_session != null && _session.GameMode.IsFreeForAll)
                 text.Append($"rams {Rams}, flying {View.Flying} of {View.Pilots.Count}{(_spectated != null ? $", watching {NetworkPlane.Of(_spectated)?.PilotName}" : "")}");

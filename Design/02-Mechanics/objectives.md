@@ -1,7 +1,7 @@
 # Objectives
 
 Status: Draft
-Last updated: 2026-10-13
+Last updated: 2026-10-30
 
 ## Summary
 
@@ -34,6 +34,7 @@ Objectives give players XP and team benefits without needing to win duels. They 
   - A forward spawn point (proposed)
   - Passive team score trickle (proposed)
 - Home airfields cannot be captured (proposed)
+- **Built in Teams (2026-10-30):** the middle field (Central) is captured by landing, with Airfield Domination's rules; forward repair and spawn, 100 + 50 per pilot a capture and 5 points every 5 s held. See [match-modes](../01-Game-Design/match-modes.md#central-capture-in-teams-built-2026-10-30)
 
 ## Capture Mechanic (proposed)
 
@@ -43,6 +44,6 @@ Objectives give players XP and team benefits without needing to win duels. They 
 
 ## Open Questions
 
-- [ ] How do you capture something from the air? Low flyover, landing, or destroy-and-hold?
+- [x] How do you capture something from the air? Low flyover, landing, or destroy-and-hold? **Airfields: landing** (decided in Phase 6.5). Radar stations still open
 - [ ] Supply drop frequency and contents?
 - [ ] Do objectives exist in FFA, or only in team modes?

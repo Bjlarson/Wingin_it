@@ -118,7 +118,7 @@ namespace WingingIt.Match
         public int PlayerTeam => player != null ? player.Team : 0;
         /// <summary>Capture the Banner's banners in the level; null in other modes and before the first frame of a Banner match.</summary>
         public BannerWorld Banners => _banners;
-        /// <summary>Airfield Domination's capture fields in the level; null in other modes and before the first frame of a Domination match.</summary>
+        /// <summary>The capture fields in the level (Airfield Domination's, Teams' middle field); null in other modes and before the first frame of play.</summary>
         public DominationWorld Fields => _fields;
         /// <summary>Teams in play: the level's (two), or one per pilot in a free-for-all mode.</summary>
         public int TeamCount => _mode != null && _mode.IsFreeForAll ? _mode.FreeForAllSize : roster != null ? roster.TeamCount : 2;
@@ -611,10 +611,11 @@ namespace WingingIt.Match
             _banners?.Tick(_score, dt);
         }
 
-        /// <summary>Airfield Domination: the capture fields, their defenses and the handover on capture (made on first use).</summary>
+        /// <summary>Capture fields (Airfield Domination's, Teams' middle field): their defenses and the handover on capture (made on first use).</summary>
         void TickFields(float dt)
         {
-            if (_mode is not DominationMode domination)
+            var domination = _mode.CaptureFields;
+            if (domination == null)
                 return;
             _fields ??= DominationWorld.Create(domination);
             _fields?.Tick(_score, dt);

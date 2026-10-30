@@ -47,10 +47,24 @@ Every point a pilot earns goes to their team's score and their own (personal sco
 |---|---|---|
 | Kill | **50** | An enemy plane brought down by a pilot, or by the team's airfield AA (team points only, no pilot credit). Crash kill credit as in [health-and-damage](../02-Mechanics/health-and-damage.md#destruction) |
 | Assist | **20** | Per other enemy pilot who helped: shot off a part this life, **or** did ≥ 20% of the victim's body max HP in damage (any parts) with a hit in the last 20 s. An AA kill still pays assists |
-| Objective | Set by each objective | `MatchManager.AwardObjective(team, points, label, pilot)`: for Phase 8 convoys, supply drops, radar and airfield captures |
+| Objective | Set by each objective | `MatchManager.AwardObjective(team, points, label, pilot)`: for Phase 8 convoys, supply drops and radar |
+| Central captured | **100** + **50** per capturing pilot | Teams' one capture field, as in Airfield Domination ([below](#central-capture-in-teams-built-2026-10-30)) |
+| Central held | **5** every 5 s | Team score only |
 | Crash nobody caused, team kill | 0 | The death still counts on the scoreboard |
 
 Assists count toward team score (so focus fire pays a little more than a duel: a kill with two helpers is worth 90). **Revisit after playtests** along with the point values. Every award raises `MatchScore.Awarded` (team, pilot, points, kind, label) for the score popups and kill feed still to come.
+
+### Central capture in Teams (built 2026-10-30)
+
+Phase 8's first objective: Teams plays Airfield Domination's capture on **one** field, so the middle of the map is worth taking.
+
+- **Which field:** the capture field (open, not home, with `FieldDefenses`) nearest the midpoint between the two homes, flat distance (`DominationWorld.MiddleField`): Central on the Island and the maps built so far. The other capture fields stay dormant scenery, as before.
+- **Rules:** exactly Domination's (land and stop in the zone, 10 s alone, contested, drain-back, the tower's 3× slowdown, tower and light AA live and destructible). The holder repairs and can respawn there (SPAWN AT row), so Central's 11–20 s reach to every fight area is the reward the Island was laid out for.
+- **Score:** a capture pays 100 to the team plus 50 to each capturing pilot (CAP column on the Teams scoreboard); holding pays 5 every 5 s (60 a minute: a kill a minute). Holding it never ends the match: the hold-every-field clock is off (`HoldAllToWin` 0) and its HUD line and callouts don't show.
+- **Bots:** only the first 3 roster slots of each team take field duty (`BotDutySlots`): slots 0 and 2 land to capture, slot 1 covers; a bomber among them goes for an enemy-held tower. The rest fight as before.
+- **Code:** `MatchMode.CaptureFields` is the capture rules a mode has (Domination itself; Teams' inner `DominationMode` with `MiddleFieldOnly`), and `MatchManager`, `NetMatch` (server and client sync) and the HUD build a `DominationWorld` for any mode that has one. Teams scoring inside Banner and Domination turns it off (`CaptureMiddleField = false`).
+- **Online:** the server runs it and sends the field like Domination's (`[Net] field:` log lines). As with Domination online, the field shows as the match box's text, not the HUD's field bar, and players respawn at home (only bots use a held field).
+- **To judge in a playtest:** whether 5 / 5 s is enough to fight over, and whether 3 bots on duty pull too many out of the dogfight.
 
 ## Shared Mode Framework (prototype)
 

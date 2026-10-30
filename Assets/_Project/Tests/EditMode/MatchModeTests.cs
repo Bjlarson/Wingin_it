@@ -104,7 +104,7 @@ namespace WingingIt.Tests
         }
 
         [Test]
-        public void Teams_UnlimitedLives_EveryWidget_KADScoreColumns()
+        public void Teams_UnlimitedLives_EveryWidget_KADCapScoreColumns()
         {
             var mode = new TeamsMode();
             Assert.IsTrue(mode.CanRespawn(null));
@@ -112,9 +112,9 @@ namespace WingingIt.Tests
             Assert.IsFalse(mode.TryGetSpawnPose(null, default, out _, out _), "usual spawns");
             Assert.AreEqual(MatchWidgets.All, mode.Widgets);
 
-            var p = new PilotScore { Kills = 3, Assists = 2, Deaths = 1, Points = 190 };
-            CollectionAssert.AreEqual(new[] { "K", "A", "D", "SCORE" }, mode.Columns.Select(c => c.Header));
-            CollectionAssert.AreEqual(new[] { "3", "2", "1", "190" }, mode.Columns.Select(c => c.Value(p)));
+            var p = new PilotScore { Kills = 3, Assists = 2, Deaths = 1, Captures = 1, Points = 190 };
+            CollectionAssert.AreEqual(new[] { "K", "A", "D", "CAP", "SCORE" }, mode.Columns.Select(c => c.Header));
+            CollectionAssert.AreEqual(new[] { "3", "2", "1", "1", "190" }, mode.Columns.Select(c => c.Value(p)));
         }
     }
 }

@@ -1242,7 +1242,7 @@ namespace WingingIt.Bots
         {
             var world = DominationWorld.Active;
             int team = _plane.Team;
-            if (world == null || DominationRole == DominationRole.None || team < 0)
+            if (world == null || DominationRole == DominationRole.None || team < 0 || RosterSlot >= world.Mode.BotDutySlots)
             {
                 _domDuty = DominationDuty.None;
                 _domField = -1;

@@ -70,6 +70,7 @@ namespace WingingIt.Net
         ushort _life;
         int _step;
         int _spawnIndex;
+        int _botSlot = -1;
         Coroutine _respawning;
         readonly ViewTimeLog _viewTimes = new();
 
@@ -208,15 +209,17 @@ namespace WingingIt.Net
 
         /// <summary>
         /// Server only, before spawning: which class and team the plane flies as, its pilot's name, whether a bot flies
-        /// it, and its place among its team's spawn points (<see cref="NetSession.SpawnPose"/>).
+        /// it, and its place among its team's spawn points (<see cref="NetSession.SpawnPose"/>). A bot's
+        /// <paramref name="botSlot"/> is its place in its team's roster: its part in the mode (BotBrain.RosterSlot).
         /// </summary>
-        public void Configure(int classIndex, int team, string pilotName, bool bot, int spawnIndex)
+        public void Configure(int classIndex, int team, string pilotName, bool bot, int spawnIndex, int botSlot = -1)
         {
             _classIndex.Value = (byte)classIndex;
             _team.Value = (byte)team;
             _pilotName.Value = MatchState.Truncate(pilotName);
             _isBot.Value = bot;
             _spawnIndex = spawnIndex;
+            _botSlot = bot ? Mathf.Max(0, botSlot) : -1;
         }
 
         public override void OnNetworkSpawn()
@@ -224,7 +227,7 @@ namespace WingingIt.Net
             var session = NetSession.Instance;
             bool pilot = IsOwner && !IsBot;
             Plane = session.CreatePlane(ClassIndex, Team, new Pose(transform.position, transform.rotation), pilot,
-                IsServer && IsBot ? _spawnIndex : -1);
+                IsServer && IsBot ? _botSlot : -1);
             Plane.name = $"{PilotName}{(pilot ? " (you)" : "")}";
             Plane.Role = IsServer ? SimRole.Authority : IsOwner ? SimRole.Predicted : SimRole.Interpolated;
             _health = Plane.GetComponent<PlaneHealth>();

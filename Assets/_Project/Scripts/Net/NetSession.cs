@@ -361,7 +361,7 @@ namespace WingingIt.Net
             Pose pose = SpawnPose(team, index);
             var go = Instantiate(netPlanePrefab, pose.position, pose.rotation);
             var plane = go.GetComponent<NetworkPlane>();
-            plane.Configure(classIndex, team, pilotName, bot: true, spawnIndex: index);
+            plane.Configure(classIndex, team, pilotName, bot: true, spawnIndex: index, botSlot: slot);
             go.GetComponent<NetworkObject>().Spawn();
             return plane;
         }

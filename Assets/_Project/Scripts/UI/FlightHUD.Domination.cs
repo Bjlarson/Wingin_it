@@ -73,7 +73,7 @@ namespace WingingIt.UI
             }
 
             var mode = world.Mode;
-            if (mode.HoldingAll != _holdingAllWas)
+            if (mode.HoldAllToWin > 0f && mode.HoldingAll != _holdingAllWas)
             {
                 _holdingAllWas = mode.HoldingAll;
                 if (mode.HoldingAll != FieldBoard.Neutral)
@@ -132,7 +132,7 @@ namespace WingingIt.UI
             }
 
             var mode = world.Mode;
-            if (mode.HoldingAll != FieldBoard.Neutral)
+            if (mode.HoldAllToWin > 0f && mode.HoldingAll != FieldBoard.Neutral)
             {
                 bool ours = mode.HoldingAll == plane.Team;
                 int left = Mathf.CeilToInt(Mathf.Max(0f, mode.HoldAllToWin - mode.HoldingAllTime));
