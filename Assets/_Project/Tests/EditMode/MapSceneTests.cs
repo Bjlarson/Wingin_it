@@ -83,6 +83,8 @@ namespace WingingIt.Tests
                 var map = InScene<MapScene>(scene)[0].Definition;
                 foreach (var field in map.layout.airfields)
                 {
+                    if (field.carrier)
+                        continue; // afloat: no pad (SeaFields_AreCarriers_OnOpenWater)
                     // The runway and its apron (the pad less a margin) stand on ground level with the runway.
                     var rotation = Quaternion.Euler(0f, field.yaw, 0f);
                     for (float v = -350f; v <= 350f; v += 50f)
@@ -95,6 +97,37 @@ namespace WingingIt.Tests
                 }
                 Assert.AreEqual(map.landmarks.Count, InScene<Landmark>(scene).Length, "the definition's landmarks");
                 Assert.Greater(map.sky.clouds.Count, 0, "cloud banks");
+            });
+        }
+
+        /// <summary>
+        /// The sea maps' homes, which stood on strips built out of open water, are carriers instead: no sand pad under
+        /// them, the heightmap's own sea bed, deep everywhere under the hull (the carrier pack's ~470 x 90 m), the deck
+        /// 16 m up. (The capture fields stay shore strips: no open water on the line between the homes takes a carrier.)
+        /// </summary>
+        [TestCase("IslandV2", 2)]
+        [TestCase("ShatteredArchipelago", 2)]
+        public void SeaFields_AreCarriers_OnOpenWater(string mapName, int carriers)
+        {
+            WithScene(mapName, scene =>
+            {
+                var terrain = InScene<Terrain>(scene)[0];
+                var map = InScene<MapScene>(scene)[0].Definition;
+                var afloat = map.layout.airfields.FindAll(a => a.carrier);
+                Assert.AreEqual(carriers, afloat.Count, string.Join(", ", afloat.ConvertAll(a => a.name)));
+                Assert.IsTrue(map.layout.airfields.FindAll(a => a.home).TrueForAll(a => a.carrier), "the homes are carriers");
+                foreach (var field in afloat)
+                {
+                    Assert.AreEqual(map.seaLevel + 16f, field.elevation, 0.01f, $"{field.name}'s deck height");
+                    var rotation = Quaternion.Euler(0f, field.yaw, 0f);
+                    for (float v = -230f; v <= 240f; v += 20f)
+                    for (float u = -60f; u <= 50f; u += 10f)
+                    {
+                        Vector3 p = new Vector3(field.position.x, 0f, field.position.y) + rotation * new Vector3(u, 0f, v);
+                        float ground = terrain.SampleHeight(p) + terrain.transform.position.y;
+                        Assert.Less(ground, map.seaLevel - 2f, $"{field.name}: sea bed at ({p.x:F0}, {p.z:F0})");
+                    }
+                }
             });
         }
 

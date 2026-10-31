@@ -12,7 +12,8 @@ namespace WingingIt.Flight
     /// <see cref="LevelSettings.CurrentSpawnMode"/> picks how: in the air on the approach, or parked on the runway in
     /// the first free takeoff slot. Air spawns also take the first free slot, so a team respawning together doesn't
     /// appear inside itself. In <see cref="SpawnMode.Runway"/> levels a plane with no spawn point also starts
-    /// the level on the runway.
+    /// the level on the runway. A match opens on the ground whatever the level says: the match parks everyone in the
+    /// takeoff files (<see cref="SpawnOnGroundAt"/>), and its respawns are in the air.
     /// </summary>
     /// <summary>
     /// Rules a match mode puts on every respawn (see <see cref="PlaneRespawner.Rules"/>): whether a dead plane comes
@@ -39,11 +40,6 @@ namespace WingingIt.Flight
         [SerializeField] float respawnDelay = 5f;
         [Tooltip("Seconds after an ejection instead: the reward for bailing out of a plane that's going down.")]
         [SerializeField] float ejectRespawnDelay = 3f;
-
-        /// <summary>A takeoff slot with another live plane closer than this (m, ignoring height) is taken.</summary>
-        const float SlotClearance = 10f;
-        /// <summary>An air spawn slot with another live plane closer than this (m) is taken.</summary>
-        const float AirSlotClearance = 25f;
 
         PlaneController _plane;
 
@@ -107,6 +103,19 @@ namespace WingingIt.Flight
             Rules?.OnSpawned(_plane);
         }
 
+        /// <summary>
+        /// Parks the plane, fresh, at <paramref name="slot"/> on the ground (the match's opening takeoff file), as
+        /// <see cref="SpawnNow"/> would put it back: a pending respawn dropped, <see cref="Spawning"/> raised first and the
+        /// mode's limits applied after.
+        /// </summary>
+        public void SpawnOnGroundAt(Pose slot)
+        {
+            CancelPendingRespawn();
+            Spawning?.Invoke(this);
+            _plane.SpawnOnGround(slot.position, slot.rotation);
+            Rules?.OnSpawned(_plane);
+        }
+
         /// <summary>Where the plane will reappear if it dies at <paramref name="deathPosition"/>; <paramref name="onRunway"/> = parked for takeoff.</summary>
         public Pose SpawnPoseFor(Vector3 deathPosition, out bool onRunway)
         {
@@ -127,54 +136,9 @@ namespace WingingIt.Flight
             if (LevelSettings.CurrentSpawnMode == SpawnMode.Runway && field.RunwaySpawn != null)
             {
                 onRunway = true;
-                return FreeRunwaySlot(field);
+                return field.FreeRunwaySlot(_plane);
             }
-            return field.AirSpawn != null ? FreeAirSlot(field) : new Pose(transform.position, transform.rotation);
-        }
-
-        /// <summary>The first takeoff slot on <paramref name="field"/>'s runway that no other live plane is sitting on (the first one if all are).</summary>
-        Pose FreeRunwaySlot(Airfield field)
-        {
-            for (int slot = 0; slot < Airfield.RunwaySpawnSlots; slot++)
-            {
-                Pose pose = field.RunwaySpawnSlot(slot);
-                if (!IsSlotTaken(pose.position))
-                    return pose;
-            }
-            return field.RunwaySpawnSlot(0);
-        }
-
-        /// <summary>The first air spawn slot over <paramref name="field"/> with no other live plane in it (the first one if all are).</summary>
-        Pose FreeAirSlot(Airfield field)
-        {
-            for (int slot = 0; slot < Airfield.AirSpawnSlots; slot++)
-            {
-                Pose pose = field.AirSpawnSlot(slot);
-                if (!IsAirSlotTaken(pose.position))
-                    return pose;
-            }
-            return field.AirSpawnSlot(0);
-        }
-
-        bool IsAirSlotTaken(Vector3 position)
-        {
-            foreach (var other in PlaneController.All)
-                if (other != _plane && other.IsAlive && (other.Position - position).sqrMagnitude < AirSlotClearance * AirSlotClearance)
-                    return true;
-            return false;
-        }
-
-        bool IsSlotTaken(Vector3 position)
-        {
-            foreach (var other in PlaneController.All)
-            {
-                if (other == _plane || !other.IsAlive)
-                    continue;
-                Vector3 d = other.Position - position;
-                if (Mathf.Abs(d.y) < 15f && new Vector2(d.x, d.z).sqrMagnitude < SlotClearance * SlotClearance)
-                    return true;
-            }
-            return false;
+            return field.AirSpawn != null ? field.FreeAirSlot(_plane) : new Pose(transform.position, transform.rotation);
         }
     }
 }

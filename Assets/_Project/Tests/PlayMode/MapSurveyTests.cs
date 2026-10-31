@@ -66,6 +66,7 @@ namespace WingingIt.Tests
             };
             _match.SetMode(mode);
             _match.CountdownLength = 0.2f;
+            _match.IntroLength = 0f;
             _match.OpenClassSelect();
             _match.SelectClass(0);
             float wait = Time.realtimeSinceStartup;

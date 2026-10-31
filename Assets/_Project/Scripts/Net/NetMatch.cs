@@ -185,8 +185,7 @@ namespace WingingIt.Net
                     break;
                 case MatchPhase.Playing:
                     NewScore(); // the warmup's kills don't count
-                    foreach (var plane in new List<NetworkPlane>(NetworkPlane.All))
-                        plane.ServerRespawnNow(); // everyone starts fresh at their spawn
+                    _session.LineUpForTakeoff(new List<NetworkPlane>(NetworkPlane.All)); // everyone fresh: the opening takeoff
                     StartModeWorld();
                     break;
                 case MatchPhase.Ended:

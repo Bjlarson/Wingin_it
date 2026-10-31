@@ -31,7 +31,7 @@ Last updated: 2026-10-19
 | Gun mounting | Wing-mounted: losing a wing halves firepower | 2026-10-14 |
 | Class switching | On every respawn (pick while the respawn timer runs), or parked and repaired at a **home** airfield (not a captured one). The class picker shows how many teammates fly each class; no class limits → [aircraft-classes](../02-Mechanics/aircraft-classes.md#class-selection) | 2026-10-17 |
 | Teams tie-breaker | A tie when time runs out is a **draw**. No overtime for now; revisit after playtests | 2026-10-17 |
-| Spawning | Per level (`LevelSettings`): **Air** (over the home airfield at cruise) or **Runway** (parked at the threshold, take off yourself). After a repair, always a runway takeoff → [flight-model](../02-Mechanics/flight-model.md#spawning) | 2026-10-15 |
+| Spawning | A match opens parked in the home takeoff file (flyover, 3-2-1, full throttle at GO); every respawn is in the air over the field, facing the map's middle. Ram Royale keeps its air ring. Free flight still uses the level's `LevelSettings` (Air / Runway). After a repair, always a runway takeoff → [flight-model](../02-Mechanics/flight-model.md#spawning) | 2026-10-30 |
 
 ## Still Open
 

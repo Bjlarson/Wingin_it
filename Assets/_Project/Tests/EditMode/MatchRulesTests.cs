@@ -52,6 +52,25 @@ namespace WingingIt.Tests
         }
 
         [Test]
+        public void Intro_PlaysBeforeThe321_InTheCountdown()
+        {
+            var clock = new MatchClock(60f, 3f) { IntroLength = 4f };
+            clock.OpenClassSelect();
+            clock.StartCountdown();
+            Assert.AreEqual(7f, clock.TimeLeft, "flyover + 3-2-1");
+            Assert.IsTrue(clock.InIntro);
+            clock.Tick(3.5f);
+            Assert.IsTrue(clock.InIntro, "still flying over");
+            clock.Tick(1f);
+            Assert.IsFalse(clock.InIntro, "3-2-1");
+            Assert.AreEqual(MatchPhase.Countdown, clock.Phase);
+            Assert.AreEqual(2.5f, clock.TimeLeft, 1e-4f);
+            clock.Tick(2.5f);
+            Assert.AreEqual(MatchPhase.Playing, clock.Phase);
+            Assert.IsFalse(clock.InIntro);
+        }
+
+        [Test]
         public void End_OnlyEndsAMatchInPlay()
         {
             var clock = new MatchClock(60f, 0f);

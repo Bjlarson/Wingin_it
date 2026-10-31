@@ -82,7 +82,11 @@ namespace WingingIt.Tests
             Assert.AreEqual(MatchPhase.Countdown, _match.Phase);
             var home = Airfield.HomeOf(_player.Team);
             Assert.IsNotNull(home);
-            Assert.Less(Vector3.Distance(_player.Position, home.AirSpawn.position), 50f, "the player starts over home");
+            Assert.IsTrue(_player.IsGrounded, "the player starts parked for the takeoff");
+            CollectionAssert.Contains(_match.Lineup, _player);
+            Assert.Less(Vector3.Distance(_player.Position, home.transform.position), home.RunwaySize.y, "...at home");
+            Assert.Less(Vector3.Distance(_player.transform.position, _player.Position), 0.01f,
+                "drawn where it is for the countdown, not where it was in the menu");
         }
 
         [UnityTest]

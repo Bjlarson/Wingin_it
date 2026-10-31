@@ -45,6 +45,14 @@ namespace WingingIt.CameraSystem
         [SerializeField] float deathPullback = 3f;
         [SerializeField] float deathPullbackSpeed = 1.2f;
 
+        [Header("Opening flyover")]
+        [Tooltip("Where the flyover starts, from the middle of the takeoff file: ahead along the runway, out beside it (away from the runway), up.")]
+        [SerializeField] Vector3 introStart = new(160f, 70f, 220f);
+        [Tooltip("The bend of its path: it sweeps back along the file at this offset (same axes) before closing in behind the plane.")]
+        [SerializeField] Vector3 introBend = new(120f, 90f, -40f);
+        [Tooltip("Never closer than this (m) above the ground on the way.")]
+        [SerializeField] float introGroundClearance = 15f;
+
         [Header("Field of view")]
         [SerializeField] float baseFov = 60f;
         [SerializeField] float topSpeedFov = 68f;
@@ -63,9 +71,14 @@ namespace WingingIt.CameraSystem
 
         PlaneController _own; // the player's plane while spectating someone else
 
+        float _introTime = -1f, _introLength; // the opening flyover's clock (real time); -1 = not playing
+        Vector3 _introFocus, _introAlong, _introOut;
+
         public PlaneController Target => target;
         /// <summary>Following another plane (the player is out): a plain chase view, no mouse aim or lock to the plane.</summary>
         public bool Spectating => _own != null;
+        /// <summary>The match's opening flyover is on (see <see cref="PlayIntro"/>).</summary>
+        public bool PlayingIntro => _introTime >= 0f;
         public bool MouseAimMode { get; set; }
         public bool FreeLookHeld { get; set; }
 
@@ -139,6 +152,45 @@ namespace WingingIt.CameraSystem
         }
 
         public void SetCinemachineCamera(CinemachineCamera cam) => cinemachineCamera = cam;
+
+        /// <summary>
+        /// The match's opening shot, over <paramref name="seconds"/> of real time (it runs while the game is frozen): from
+        /// ahead of and beside the takeoff file centred on <paramref name="focus"/> (planes facing
+        /// <paramref name="along"/>, the runway to their <paramref name="right"/>), the camera sweeps back along the file
+        /// looking at it and closes in to the usual chase view behind the plane, where it hands over.
+        /// </summary>
+        public void PlayIntro(Vector3 focus, Vector3 along, Vector3 right, float seconds)
+        {
+            if (seconds <= 0f)
+                return;
+            _introFocus = focus;
+            _introAlong = Vector3.ProjectOnPlane(along, Vector3.up).normalized;
+            _introOut = -Vector3.ProjectOnPlane(right, Vector3.up).normalized;
+            _introLength = seconds;
+            _introTime = 0f;
+        }
+
+        /// <summary>A point <paramref name="offset"/> (out, up, along) from the takeoff file's middle.</summary>
+        Vector3 IntroPoint(Vector3 offset) => _introFocus + _introOut * offset.x + Vector3.up * offset.y + _introAlong * offset.z;
+
+        /// <summary>The flyover's pose, ending exactly on the chase pose (<paramref name="chasePosition"/>, looking at <paramref name="chaseLook"/>).</summary>
+        void PoseIntro(Vector3 chasePosition, Vector3 chaseLook, Quaternion chaseRotation)
+        {
+            _introTime += Time.unscaledDeltaTime;
+            float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_introTime / _introLength));
+            // A bend from ahead of the file, back along it, to the chase pose; it looks at the file, then at the chase target.
+            Vector3 a = IntroPoint(introStart), b = IntroPoint(introBend);
+            Vector3 position = Vector3.Lerp(Vector3.Lerp(a, b, u), Vector3.Lerp(b, chasePosition, u), u);
+            if (u < 1f && Physics.Raycast(position + Vector3.up * 500f, Vector3.down, out var ground, 520f, ~0, QueryTriggerInteraction.Ignore)
+                && ground.rigidbody == null)
+                position.y = Mathf.Max(position.y, ground.point.y + introGroundClearance * (1f - u));
+            float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 1f, u));
+            Vector3 look = Vector3.Lerp(_introFocus, chaseLook, settle);
+            Quaternion rotation = Quaternion.Slerp(Quaternion.LookRotation(look - position, Vector3.up), chaseRotation, settle * settle);
+            transform.SetPositionAndRotation(position, rotation);
+            if (_introTime >= _introLength)
+                _introTime = -1f;
+        }
 
         /// <summary>Raw mouse movement this frame. Aims in mouse-aim mode, orbits while free look is held.</summary>
         public void AddMouseDelta(Vector2 delta)
@@ -231,7 +283,11 @@ namespace WingingIt.CameraSystem
             Vector3 pivot = planePosition;
             Vector3 camPos = pivot + view * (offset * scale);
             Vector3 lookPoint = pivot + view * Vector3.forward * lookAheadDistance;
-            transform.SetPositionAndRotation(camPos, Quaternion.LookRotation(lookPoint - camPos, view * Vector3.up));
+            Quaternion camRotation = Quaternion.LookRotation(lookPoint - camPos, view * Vector3.up);
+            if (PlayingIntro)
+                PoseIntro(camPos, lookPoint, camRotation);
+            else
+                transform.SetPositionAndRotation(camPos, camRotation);
 
             UpdateFov(dt);
         }

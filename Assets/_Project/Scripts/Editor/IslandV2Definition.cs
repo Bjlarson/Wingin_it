@@ -9,11 +9,11 @@ namespace WingingIt.Editor
     /// <summary>
     /// The Island (v2, from <c>Design/05-Levels/island.png</c>): one long island running north to south, split by a
     /// shallow strait. North of it a green plateau, south of it hills rising to sharp peaks (300 m). The island is too
-    /// narrow for the homes, so they stand on strips built out of the sea off its west and east coasts, and the line
-    /// equally far from both runs down the island's spine: the three capture fields sit on it, one on the plateau, one
-    /// on a causeway across the strait, one in the southern hills. Ram Royale gets a 1 km circle over the strait.
+    /// narrow for the homes, so they are carriers out at sea off its west and east coasts, and the line equally far
+    /// from both runs down the island's spine: the three capture fields sit on it, one on the plateau, one on a
+    /// causeway across the strait, one in the southern hills. Ram Royale gets a 1 km circle over the strait.
     /// Written to the map's definition by <c>Winging It/Map/Write Island v2 Definition</c>; the terrain levels a pad
-    /// under each field when built. Replaced the hand-built Island (now the tests' level) on 2026-10-27.
+    /// under each land field when built. Replaced the hand-built Island (now the tests' level) on 2026-10-27.
     /// </summary>
     public static class IslandV2Definition
     {
@@ -52,15 +52,21 @@ namespace WingingIt.Editor
         {
             var ground = map.LoadHeightmap();
             var layout = new MapLayout();
+            Vector2[] homes = null; // once both homes are placed, a capture carrier keeps as far from one as the other
+            bool Even(Vector2 p) => homes == null
+                || Mathf.Abs(Vector2.Distance(p, homes[0]) - Vector2.Distance(p, homes[1])) < 0.02f * Vector2.Distance(p, homes[0]);
             AirfieldAnchor Field(string name, int team, bool home, bool capturable, bool twoWay, Vector2 position, float yaw)
             {
-                // Built out of the sea where the pad is mostly water: never lower than a strip.
                 var field = W.Airfield(map, ground, name, team, home, capturable, twoWay, position, yaw);
+                // Mostly sea under the pad: a carrier on the open water there, not a strip built out of it.
+                if (field.elevation < map.seaLevel && W.Carrier(map, ground, name, team, home, capturable, twoWay, position, yaw, Even) is { } carrier)
+                    return carrier;
                 field.elevation = Mathf.Max(field.elevation, StripHeight);
                 return field;
             }
             var west = Field("West Home Airfield", 0, true, false, false, new Vector2(-1500f, -400f), 0f);
             var east = Field("East Home Airfield", 1, true, false, false, new Vector2(1800f, 400f), 180f);
+            homes = new[] { west.position, east.position };
             var central = Field("Central Airfield", Airfield.Neutral, false, true, true, new Vector2(100f, 225f), 0f);
             var north = Field("North Plateau Airfield", Airfield.Neutral, false, true, false, new Vector2(-350f, 2150f), 315f);
             var south = Field("South Hills Airfield", Airfield.Neutral, false, true, true, new Vector2(550f, -1550f), 285f);

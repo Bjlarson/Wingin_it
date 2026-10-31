@@ -21,7 +21,7 @@ namespace WingingIt.Maps
     }
 
     /// <summary>
-    /// The assets <see cref="ModePieceBuilder"/> spawns mode pieces from: the airfield prefab, Domination's light AA,
+    /// The assets <see cref="ModePieceBuilder"/> spawns mode pieces from: the airfield and carrier prefabs, Domination's light AA,
     /// the lane gate pylon (or its greybox) and the banner stand's materials. Written by the editor
     /// (<c>ModePieceKitBuilder</c>) so the runtime never needs the editor's model and material loaders.
     /// </summary>
@@ -30,6 +30,8 @@ namespace WingingIt.Maps
     {
         [Header("Airfields")]
         public GameObject airfieldPrefab;
+        [Tooltip("The aircraft carrier a sea field is built as (AirfieldAnchor.carrier); unset = the land airfield.")]
+        public GameObject carrierPrefab;
         [Tooltip("Capture fields' light AA: shorter reach, slower and less accurate than a home field's guns.")]
         public AAStats lightAA;
 

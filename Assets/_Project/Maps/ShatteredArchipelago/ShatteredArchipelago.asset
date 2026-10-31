@@ -41,16 +41,18 @@ MonoBehaviour:
       twoWay: 0
       capturable: 0
       position: {x: -760, y: 1010}
-      elevation: 8
+      elevation: 16
       yaw: 53
+      carrier: 1
     - name: East Home Airfield
       team: 1
       home: 1
       twoWay: 0
       capturable: 0
       position: {x: 760, y: -1010}
-      elevation: 8
+      elevation: 16
       yaw: 233
+      carrier: 1
     - name: Central Airfield
       team: -1
       home: 0
@@ -59,6 +61,7 @@ MonoBehaviour:
       position: {x: -150, y: -100}
       elevation: 8
       yaw: 345
+      carrier: 0
     - name: Western Isle Airfield
       team: -1
       home: 0
@@ -67,6 +70,7 @@ MonoBehaviour:
       position: {x: -950, y: -700}
       elevation: 8
       yaw: 150
+      carrier: 0
     - name: Long Ridge Airfield
       team: -1
       home: 0
@@ -75,6 +79,7 @@ MonoBehaviour:
       position: {x: 770, y: 580}
       elevation: 8
       yaw: 135
+      carrier: 0
     lanes:
     - airfield: West Home Airfield
       name: West Sound
@@ -340,3 +345,14 @@ MonoBehaviour:
     cloudCoreHalfHeight: 70
     cloudClearance: 80
     snowfall: 0
+  outskirts:
+    enabled: 0
+    reach: 6000
+    blend: 1500
+    height: {x: 40, y: 600}
+    featureSize: 2500
+    ridged: 0.5
+    land: 1
+    landClearance: 0
+    treeBand: 1500
+    treeDensity: 0.6

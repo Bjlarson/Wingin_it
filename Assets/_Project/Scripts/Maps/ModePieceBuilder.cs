@@ -217,14 +217,15 @@ namespace WingingIt.Maps
         // ------------------------------------------------------------------ airfields
 
         /// <summary>
-        /// One airfield from the prefab, named and owned as the layout says. It's set up inside an inactive holder, so its
-        /// parts wake (and register) only once it's the field it should be.
+        /// One airfield from the prefab (the carrier's for a field out at sea), named and owned as the layout says. It's
+        /// set up inside an inactive holder, so its parts wake (and register) only once it's the field it should be.
         /// </summary>
         Airfield SpawnAirfield(AirfieldAnchor a)
         {
             var holder = new GameObject("Spawning");
             holder.SetActive(false);
-            var go = Instantiate(kit.airfieldPrefab, holder.transform);
+            var prefab = a.carrier && kit.carrierPrefab != null ? kit.carrierPrefab : kit.airfieldPrefab;
+            var go = Instantiate(prefab, holder.transform);
             go.name = a.name;
             go.transform.SetPositionAndRotation(new Vector3(a.position.x, a.elevation, a.position.y), Quaternion.Euler(0f, a.yaw, 0f));
             var field = go.GetComponent<Airfield>();
@@ -387,37 +388,20 @@ namespace WingingIt.Maps
 
         // ------------------------------------------------------------------ ground probes
 
-        static readonly RaycastHit[] s_hits = new RaycastHit[16];
-
         /// <summary>
         /// The highest solid surface (ground, sea, building) at <paramref name="xz"/> or within <paramref name="radius"/> of
         /// it. Planes don't count: they may be flying through when the pieces spawn.
         /// </summary>
-        public static float HighestPointNear(Vector2 xz, float radius)
-        {
-            float best = 0f;
-            for (int ring = 0; ring <= 2; ring++)
-            {
-                float r = radius * ring / 2f;
-                int samples = ring == 0 ? 1 : 12;
-                for (int k = 0; k < samples; k++)
-                {
-                    float a = k * Mathf.PI * 2f / samples;
-                    var from = new Vector3(xz.x + Mathf.Cos(a) * r, 2000f, xz.y + Mathf.Sin(a) * r);
-                    int n = Physics.RaycastNonAlloc(from, Vector3.down, s_hits, 3000f, ~0, QueryTriggerInteraction.Ignore);
-                    for (int h = 0; h < n; h++)
-                        if (s_hits[h].rigidbody == null)
-                            best = Mathf.Max(best, s_hits[h].point.y);
-                }
-            }
-            return best;
-        }
+        public static float HighestPointNear(Vector2 xz, float radius) => SpawnRules.HighestPointNear(xz, radius);
 
-        /// <summary>The terrain's height under <paramref name="p"/> (the sea level off the terrain or with none).</summary>
+        /// <summary>
+        /// The terrain's height under <paramref name="p"/>, or the sea's where that's higher (a stand past a carrier's bow
+        /// stands on the water, not the sea bed), and off the terrain or with none.
+        /// </summary>
         float GroundHeight(Vector3 p)
         {
             var terrain = Terrain.activeTerrain;
-            return terrain != null ? terrain.SampleHeight(p) + terrain.transform.position.y : map.seaLevel;
+            return terrain != null ? Mathf.Max(terrain.SampleHeight(p) + terrain.transform.position.y, map.seaLevel) : map.seaLevel;
         }
     }
 }

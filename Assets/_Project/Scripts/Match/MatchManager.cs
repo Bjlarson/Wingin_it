@@ -62,6 +62,8 @@ namespace WingingIt.Match
         [Header("Rules")]
         [Tooltip("Real seconds of 3-2-1 before play. The rest of the rules come from the game mode (MatchMode).")]
         [SerializeField, Min(0f)] float countdownLength = 3f;
+        [Tooltip("Real seconds of camera flyover over the team in its takeoff file before the 3-2-1 (ground starts only).")]
+        [SerializeField, Min(0f)] float introLength = 4f;
         [SerializeField] string[] teamNames = { "West", "East" };
         [SerializeField] Color[] teamColors = { new(0.35f, 0.6f, 1f), new(1f, 0.38f, 0.32f) };
         [Tooltip("Seconds a pilot who's out watches its own (or the watched plane's) explosion before the camera moves to a survivor.")]
@@ -94,6 +96,7 @@ namespace WingingIt.Match
         PlaneController _spectated;
         float _spectateHold;
         float _finishHold = -1f; // counting down on the winner before the scoreboard; -1 = not finishing
+        readonly List<PlaneController> _lineup = new(); // parked in the takeoff files for the opening takeoff, rolling at GO
 
         public event Action<MatchPhase> PhaseChanged;
 
@@ -101,8 +104,12 @@ namespace WingingIt.Match
         public bool Finishing => _finishHold >= 0f;
 
         public MatchPhase Phase => _clock.Phase;
-        /// <summary>Seconds left on the countdown (real time) or the match clock (game time).</summary>
+        /// <summary>Seconds left on the countdown (real time, the flyover included) or the match clock (game time).</summary>
         public float TimeLeft => _clock.TimeLeft;
+        /// <summary>The countdown's opening flyover, before the 3-2-1 (a ground start).</summary>
+        public bool InIntro => _clock.InIntro;
+        /// <summary>The planes parked in the takeoff files for the opening takeoff (empty for an air start).</summary>
+        public IReadOnlyList<PlaneController> Lineup => _lineup;
         public MatchScore Score => _score;
         /// <summary>The rules of the mode being played.</summary>
         public MatchMode Mode => _mode;
@@ -242,6 +249,13 @@ namespace WingingIt.Match
         {
             get => _clock.CountdownLength;
             set => _clock.CountdownLength = Mathf.Max(0f, value);
+        }
+
+        /// <summary>Seconds of opening flyover before the 3-2-1 when the match starts on the ground (0: none).</summary>
+        public float IntroLength
+        {
+            get => introLength;
+            set => introLength = Mathf.Max(0f, value);
         }
 
         /// <summary>The bots' difficulty for the mode being played (Normal for a mode not on a card).</summary>
@@ -479,7 +493,11 @@ namespace WingingIt.Match
                 return;
             float dt = _clock.Phase == MatchPhase.Countdown ? Time.unscaledDeltaTime : Time.deltaTime;
             if (_clock.Tick(dt))
+            {
+                if (_clock.Phase == MatchPhase.Playing)
+                    StartTakeoffRolls();
                 ApplyPhase();
+            }
             if (_clock.Phase != MatchPhase.Playing)
                 return;
             if (Finishing)
@@ -860,8 +878,89 @@ namespace WingingIt.Match
                 roster.enabled = true;
                 roster.Refresh(); // the bots appear now, frozen in place for the countdown
             }
+            bool playerParked = LineUpForTakeoff();
+            _clock.IntroLength = playerParked && cameraRig != null ? introLength : 0f;
             _clock.StartCountdown();
+            if (_clock.InIntro)
+                PlayIntro();
+            if (_clock.Phase == MatchPhase.Playing)
+                StartTakeoffRolls(); // no countdown at all
             ApplyPhase();
+        }
+
+        /// <summary>
+        /// The opening takeoff, in every mode but an air-start arena's (Ram Royale's ring): each team's planes, the
+        /// player's and the bots, parked in the takeoff file beside its home runway (<see cref="Airfield.RunwaySpawnSlot"/>,
+        /// a carrier's down its deck), the class slowest to flying speed at the back and the quickest at the front
+        /// (<see cref="SpawnRules.TakeoffOrder"/>). They roll at GO (<see cref="StartTakeoffRolls"/>). A team with no open
+        /// home field, planes past the file's slots and planes the mode starts somewhere of its own keep their spawn.
+        /// True if the player is in a file.
+        /// </summary>
+        bool LineUpForTakeoff()
+        {
+            _lineup.Clear();
+            if (_arena != null && _arena.AirStart)
+                return false;
+            var teams = new SortedDictionary<int, List<PlaneRespawner>>();
+            foreach (var plane in PlaneController.All)
+                if (plane.IsAlive && plane.TryGetComponent<PlaneRespawner>(out var respawner)
+                    && !_mode.TryGetSpawnPose(plane, plane.Position, out _, out _)) // a mode's own start stands
+                {
+                    if (!teams.TryGetValue(plane.Team, out var list))
+                        teams[plane.Team] = list = new List<PlaneRespawner>();
+                    list.Add(respawner);
+                }
+            foreach (var (team, planes) in teams)
+            {
+                var home = Airfield.HomeOf(team);
+                if (home == null || !home.IsOpen || home.RunwaySpawn == null)
+                    continue;
+                var seconds = new List<float>();
+                foreach (var r in planes)
+                {
+                    var stats = r.GetComponent<PlaneController>().Stats;
+                    seconds.Add(stats != null ? SpawnRules.SecondsToFlyingSpeed(stats.stallSpeed, stats.acceleration) : 0f);
+                }
+                var order = SpawnRules.TakeoffOrder(seconds);
+                for (int slot = 0; slot < order.Count && slot < Airfield.RunwaySpawnSlots; slot++)
+                {
+                    var respawner = planes[order[slot]];
+                    respawner.SpawnOnGroundAt(home.RunwaySpawnSlot(slot));
+                    var plane = respawner.GetComponent<PlaneController>();
+                    if (plane.IsGrounded)
+                        _lineup.Add(plane);
+                }
+            }
+            return player != null && _lineup.Contains(player);
+        }
+
+        /// <summary>GO: every plane still parked in a takeoff file lets its brakes off at full throttle.</summary>
+        void StartTakeoffRolls()
+        {
+            foreach (var plane in _lineup)
+                if (plane != null)
+                    plane.StartTakeoffRoll();
+            _lineup.Clear();
+        }
+
+        /// <summary>
+        /// The countdown's opening shot: the camera sweeps over the player's team in its takeoff file and settles behind
+        /// the player's plane as the 3-2-1 starts.
+        /// </summary>
+        void PlayIntro()
+        {
+            var home = Airfield.HomeOf(player.Team);
+            if (home == null)
+                return;
+            Vector3 sum = Vector3.zero;
+            int n = 0;
+            foreach (var plane in _lineup)
+                if (plane.Team == player.Team)
+                {
+                    sum += plane.Position;
+                    n++;
+                }
+            cameraRig.PlayIntro(n > 0 ? sum / n : player.Position, home.RunwayDirection, home.transform.right, introLength);
         }
 
         /// <summary>

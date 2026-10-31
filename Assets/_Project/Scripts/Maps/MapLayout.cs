@@ -28,6 +28,8 @@ namespace WingingIt.Maps
         [Tooltip("World height of the runway; the ground under the field should be flat at this height.")]
         public float elevation;
         public float yaw;
+        [Tooltip("An aircraft carrier out at sea instead of a strip on the land: no pad is cut, the ground stays as the heightmap has it.")]
+        public bool carrier;
     }
 
     /// <summary>An approach lane into an airfield: waypoints ending on the field's final fix.</summary>

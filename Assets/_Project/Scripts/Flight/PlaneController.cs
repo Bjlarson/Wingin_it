@@ -140,6 +140,7 @@ namespace WingingIt.Flight
         float _groundPitch; // nose-up angle while on the wheels, deg
         bool _reversing; // backing up on the wheels
         bool _takeoffRun; // powered up on the wheels: auto-throttle holds cruise until the gear retracts
+        bool _resumeInterpolation; // teleported: rigidbody interpolation comes back on at the next physics step
 
         public event Action<PlaneController, Vector3> Crashed;
         public event Action<PlaneController> Respawned;
@@ -300,6 +301,20 @@ namespace WingingIt.Flight
             Spawn(ground.point + Vector3.up * clearance, level, 0f, grounded: true);
         }
 
+        /// <summary>
+        /// Brakes off, full throttle: the match's GO for a plane parked in the takeoff file. It rolls at once, and
+        /// auto-throttle holds the run until the gear is up, as after a boosted start. Pitch up at flying speed to lift
+        /// off, as ever. Nothing for a plane that isn't on its wheels.
+        /// </summary>
+        public void StartTakeoffRoll()
+        {
+            if (!IsAlive || !IsGrounded)
+                return;
+            Throttle = 1f;
+            _takeoffRun = true;
+            _reversing = false;
+        }
+
         void Spawn(Vector3 position, Quaternion rotation, float throttle, bool grounded)
         {
             Modifiers.Clear();
@@ -315,9 +330,7 @@ namespace WingingIt.Flight
                 Speed = 0f;
                 _velocity = Vector3.zero;
             }
-            _rb.position = position;
-            _rb.rotation = rotation;
-            transform.SetPositionAndRotation(position, rotation);
+            Teleport(position, rotation);
             SetCollidersEnabled(true);
             IsAlive = true;
             Respawned?.Invoke(this);
@@ -353,8 +366,30 @@ namespace WingingIt.Flight
             LastTouchdown = default;
         }
 
+        /// <summary>
+        /// Puts the rigidbody and the transform (the drawn pose) at the pose at once. Rigidbody interpolation is off until
+        /// the next physics step: with it on, the transform keeps easing from the pose before, and in a frozen countdown
+        /// (time scale 0: no steps at all) the plane would be drawn there, and the camera follow it, for the whole count.
+        /// </summary>
+        void Teleport(Vector3 position, Quaternion rotation)
+        {
+            if (_rb.interpolation != RigidbodyInterpolation.None)
+            {
+                _rb.interpolation = RigidbodyInterpolation.None;
+                _resumeInterpolation = true;
+            }
+            _rb.position = position;
+            _rb.rotation = rotation;
+            transform.SetPositionAndRotation(position, rotation);
+        }
+
         void FixedUpdate()
         {
+            if (_resumeInterpolation)
+            {
+                _resumeInterpolation = false;
+                _rb.interpolation = Role == SimRole.Interpolated ? RigidbodyInterpolation.None : RigidbodyInterpolation.Interpolate;
+            }
             if (Role != SimRole.Interpolated)
                 Step(Time.fixedDeltaTime);
         }

@@ -366,16 +366,64 @@ namespace WingingIt.Net
             return plane;
         }
 
-        /// <summary>Bots spawn behind the players' places, a row of six at a time.</summary>
+        /// <summary>A bot's slot on an air-start arena's ring before it exists: behind the players' (one each).</summary>
         static int BotSpawnIndex(int slot) => 6 + slot;
 
         /// <summary>
-        /// Where a plane starts: in an air-start arena (Ram Royale), the ring slot furthest from the other planes
-        /// (<paramref name="plane"/>, once it exists; before, slot <paramref name="index"/>). A bot coming back from
-        /// <paramref name="died"/> takes the nearest airfield its team holds (Domination's captured fields). Otherwise
-        /// over its team's home airfield (its air spawn), in rows of six a few planes' widths apart by
-        /// <paramref name="index"/>. With no home airfield, its team's side of the map, <see cref="spawnDistance"/> out
-        /// from the middle and facing it, <see cref="spawnHeight"/> over the ground.
+        /// Server, the start of play: every plane fresh, as offline. Outside an air-start arena each team files up
+        /// beside its home runway (<see cref="Airfield.RunwaySpawnSlot"/>), the class slowest to flying speed at the back
+        /// (<see cref="SpawnRules.TakeoffOrder"/>), and rolls at full throttle at once; a team with no open home field,
+        /// and planes past the file's slots, get the air spawn.
+        /// </summary>
+        public void LineUpForTakeoff(IReadOnlyList<NetworkPlane> planes)
+        {
+            var teams = new SortedDictionary<int, List<NetworkPlane>>();
+            foreach (var plane in planes)
+            {
+                if (plane == null || plane.Plane == null)
+                    continue;
+                if (!teams.TryGetValue(plane.Team, out var list))
+                    teams[plane.Team] = list = new List<NetworkPlane>();
+                list.Add(plane);
+            }
+            bool airStart = _arena != null && _arena.AirStart;
+            int parked = 0, flying = 0;
+            foreach (var (team, list) in teams)
+            {
+                var home = airStart ? null : Airfield.HomeOf(team);
+                if (home == null || !home.IsOpen || home.RunwaySpawn == null)
+                {
+                    foreach (var plane in list)
+                        plane.ServerRespawnNow();
+                    flying += list.Count;
+                    continue;
+                }
+                var seconds = new List<float>();
+                foreach (var plane in list)
+                {
+                    var stats = plane.Plane.Stats;
+                    seconds.Add(stats != null ? SpawnRules.SecondsToFlyingSpeed(stats.stallSpeed, stats.acceleration) : 0f);
+                }
+                var order = SpawnRules.TakeoffOrder(seconds);
+                for (int slot = 0; slot < order.Count; slot++)
+                    list[order[slot]].ServerRespawnNow(slot < Airfield.RunwaySpawnSlots ? home.RunwaySpawnSlot(slot) : null);
+                foreach (var plane in list)
+                    if (plane.Plane.IsGrounded)
+                        parked++;
+                    else
+                        flying++;
+            }
+            Debug.Log($"[Net] takeoff: {parked} parked in the takeoff files, {flying} in the air");
+        }
+
+        /// <summary>
+        /// Where a plane appears in the air, by the same rules as offline (Design/02-Mechanics/flight-model.md#spawning):
+        /// in an air-start arena (Ram Royale), the ring slot furthest from the other planes (<paramref name="plane"/>,
+        /// once it exists; before, slot <paramref name="index"/>). Coming back from <paramref name="died"/>, the nearest
+        /// field its team holds (home, or a captured one); joining, home. There, the first free slot over the field
+        /// (<see cref="Airfield.FreeAirSlot"/>). With no home airfield, its team's side of the map,
+        /// <see cref="spawnDistance"/> out from the middle and facing it, <see cref="spawnHeight"/> over the ground. The
+        /// opening takeoff is <see cref="LineUpForTakeoff"/>'s.
         /// </summary>
         public Pose SpawnPose(int team, int index, PlaneController plane = null, Vector3? died = null)
         {
@@ -386,15 +434,11 @@ namespace WingingIt.Net
                 return ArenaRules.RingSlot(_arena.transform.position, _arena.StartRingRadius, _arena.StartAltitude,
                     index % _arena.StartSlots, _arena.StartSlots);
             }
-            var home = Airfield.HomeOf(team);
-            if (died is { } fell && Airfield.NearestFriendly(fell, team) is { } field && field != home && field.AirSpawn != null)
-                return field.AirSpawnSlot(index);
-            if (home != null && home.AirSpawn != null)
-            {
-                var spawn = home.AirSpawn;
-                Vector3 at = spawn.position + spawn.right * ((index % 6) - 2.5f) * 40f - spawn.forward * (index / 6 % 4) * 60f;
-                return new Pose(at, spawn.rotation);
-            }
+            var field = died is { } fell ? Airfield.NearestFriendly(fell, team) : null;
+            if (field == null || field.AirSpawn == null)
+                field = Airfield.HomeOf(team);
+            if (field != null && field.AirSpawn != null)
+                return field.FreeAirSlot(plane);
             var boundary = FlightBoundary.Active;
             Vector3 center = boundary != null ? boundary.Center : Vector3.zero;
             Vector3 side = team == 0 ? Vector3.back : Vector3.forward;

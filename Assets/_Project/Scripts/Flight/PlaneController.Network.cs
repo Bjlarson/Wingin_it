@@ -219,12 +219,7 @@ namespace WingingIt.Flight
         }
 
         /// <summary>Moves the rigidbody and transform to the simulated pose at once (no interpolation from where it was).</summary>
-        public void SnapPose()
-        {
-            _rb.position = _position;
-            _rb.rotation = _rotation;
-            transform.SetPositionAndRotation(_position, _rotation);
-        }
+        public void SnapPose() => Teleport(_position, _rotation);
 
         /// <summary>
         /// Poses an <see cref="SimRole.Interpolated"/> plane between two snapshots: the pose blends, everything else

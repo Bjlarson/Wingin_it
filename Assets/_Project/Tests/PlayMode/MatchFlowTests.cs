@@ -43,6 +43,7 @@ namespace WingingIt.Tests
         IEnumerator StartPlaying(int cls = 0, float matchLength = 300f)
         {
             _match.CountdownLength = 0.2f;
+            _match.IntroLength = 0f;
             _match.MatchLength = matchLength;
             _match.OpenClassSelect();
             _match.SelectClass(cls);
@@ -185,18 +186,51 @@ namespace WingingIt.Tests
             Assert.AreEqual(MatchPhase.Countdown, _match.Phase);
             Assert.AreEqual(0f, Time.timeScale, "frozen for the countdown");
             Assert.AreEqual(15, _roster.Bots.Count, "the bots are in place for the countdown");
+            Assert.IsTrue(_match.InIntro, "the flyover plays before the 3-2-1");
+            Assert.AreEqual(16, _match.Lineup.Count, "everyone parked in the takeoff files");
+            foreach (var plane in PlaneController.All)
+            {
+                Assert.IsTrue(plane.IsGrounded, $"{plane.name} is parked");
+                var home = Airfield.HomeOf(plane.Team);
+                Assert.IsTrue(Enumerable.Range(0, Airfield.RunwaySpawnSlots).Any(s => Vector3.Distance(Flat(home.RunwaySpawnSlot(s).position), Flat(plane.Position)) < 1f),
+                    $"{plane.name} is in its home's takeoff file");
+            }
             Vector3 frozen = _roster.Bots[0].transform.position;
             yield return null;
             Assert.AreEqual(frozen, _roster.Bots[0].transform.position);
 
             float t = Time.realtimeSinceStartup;
-            while (_match.Phase == MatchPhase.Countdown && Time.realtimeSinceStartup - t < 3f)
+            while (_match.Phase == MatchPhase.Countdown && Time.realtimeSinceStartup - t < _match.IntroLength + 3f)
                 yield return null;
             Assert.AreEqual(MatchPhase.Playing, _match.Phase);
             Assert.AreEqual(1f, Time.timeScale);
+            Assert.AreEqual(1f, _player.Throttle, "full throttle at GO");
             Assert.IsTrue(_player.GetComponent<PlayerFlightInput>().enabled);
             Assert.IsNotNull(Object.FindAnyObjectByType<FlightHUD>(), "flight HUD back");
             Assert.AreEqual(16, _match.Score.Pilots.Count, "everyone on the scoreboard");
+        }
+
+        [UnityTest]
+        public IEnumerator Respawns_InTheAirOverHome_FacingTheMapsMiddle_ClearOfTheGround()
+        {
+            yield return StartPlaying();
+            Airfield home = Airfield.HomeOf(0), enemy = Airfield.HomeOf(1);
+            Vector3 middle = (home.transform.position + enemy.transform.position) * 0.5f;
+            Transform spawn = home.AirSpawn;
+            Assert.AreEqual(SpawnRules.AirSpawnLead, Flat(spawn.position - home.transform.position).magnitude, 1f, "over the field");
+            Assert.Less(Vector3.Angle(spawn.forward, Flat(middle - home.transform.position)), 1f, "level, facing the middle");
+            Assert.GreaterOrEqual(spawn.position.y, home.transform.position.y + SpawnRules.AirSpawnHeight - 0.01f, "high over the field");
+            Assert.GreaterOrEqual(spawn.position.y, SpawnRules.HighestPointNear(new Vector2(spawn.position.x, spawn.position.z),
+                SpawnRules.ClearanceRadius) + SpawnRules.AirSpawnClearance - 0.01f, "clear of the ground round it");
+
+            _player.Crash(_player.Position);
+            var respawner = _player.GetComponent<PlaneRespawner>();
+            float t = Time.realtimeSinceStartup;
+            while (!_player.IsAlive && Time.realtimeSinceStartup - t < respawner.RespawnDelay + 3f)
+                yield return null;
+            Assert.IsTrue(_player.IsAlive, "back");
+            Assert.IsFalse(_player.IsGrounded, "in the air: only the opening is a takeoff");
+            Assert.Less(Vector3.Distance(_player.Position, spawn.position), 150f, "at the air spawn");
         }
 
         [UnityTest]

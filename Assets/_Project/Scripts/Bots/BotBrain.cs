@@ -397,7 +397,9 @@ namespace WingingIt.Bots
             {
                 State = BotState.AvoidEdge;
             }
-            else if (!(_plane.RamDamage ? CheckRamThreats(now) : CheckTraffic()) && !CheckMissiles(now) && !ClimbingOut())
+            // The climb-out comes before traffic: a sidestep a few meters off the runway flies into it, and the planes
+            // taking off ahead in the same file only look like a collision course.
+            else if (!ClimbingOut() && !(_plane.RamDamage ? CheckRamThreats(now) : CheckTraffic()) && !CheckMissiles(now))
             {
                 if (_retreating)
                     FlyHome(now);

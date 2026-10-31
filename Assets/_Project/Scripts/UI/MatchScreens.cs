@@ -1318,6 +1318,8 @@ namespace WingingIt.UI
 
         void DrawCountdown(float width)
         {
+            if (match.InIntro)
+                return; // the flyover plays clean, then the 3-2-1
             int n = Mathf.CeilToInt(match.TimeLeft);
             var big = new Rect(0f, _height * 0.33f, width, 190f);
             string text = n > 0 ? n.ToString() : "GO";

@@ -30,8 +30,8 @@ Team deathmatch with objectives. **This mode gets built first (decided).**
 `MatchManager` + `MatchScreens` (IMGUI placeholder screens) on the Island:
 
 1. **Menu** (replaced the lobby, 2026-10-17): the main menu over the player's plane parked in its home hangar, then the game mode cards with the Teams card's bot difficulty (Easy / Normal / Hard). See [front-end-menus](../06-UI-UX/front-end-menus.md). The world is frozen behind it and no bots exist yet.
-2. **Class select:** four cards (speed, turn rates, body HP, weapons, ability) and both rosters (You + 7 bots for West, 8 bots for East, with the classes the bots will fly); click **Fly**, press 1–4, or Enter for the highlighted one. Esc goes back to the game mode cards. The player spawns fresh over home in that class and the bots join.
-3. **Countdown:** 3-2-1 in real time with everyone frozen in place.
+2. **Class select:** four cards (speed, turn rates, body HP, weapons, ability) and both rosters (You + 7 bots for West, 8 bots for East, with the classes the bots will fly); click **Fly**, press 1–4, or Enter for the highlighted one. Esc goes back to the game mode cards. The player and the bots are parked in their home's takeoff file, in that class (see [flight-model](../02-Mechanics/flight-model.md#spawning)).
+3. **Countdown:** a 4 s camera flyover of the team in its takeoff file, then 3-2-1 in real time with everyone frozen in place. At GO everyone rolls at full throttle and takes off (2026-10-30).
 4. **Play:** a 5:00 game-time clock with both team scores at the top center (it flashes in the last 30 s). Controls, the flight HUD and touch controls only run in this phase. Esc / Start / ☰ opens the in-match menu, which never pauses.
 5. **End:** time's up freezes the world. VICTORY / DEFEAT / DRAW, the final score, and each team's pilots with kills, assists, deaths and score (sorted by score). **Play Again** (Enter) reloads the level straight to class select, keeping the difficulty and class; **Main Menu** (Esc) reloads it to the menu.
 
@@ -63,7 +63,7 @@ Phase 8's first objective: Teams plays Airfield Domination's capture on **one** 
 - **Score:** a capture pays 100 to the team plus 50 to each capturing pilot (CAP column on the Teams scoreboard); holding pays 5 every 5 s (60 a minute: a kill a minute). Holding it never ends the match: the hold-every-field clock is off (`HoldAllToWin` 0) and its HUD line and callouts don't show.
 - **Bots:** only the first 3 roster slots of each team take field duty (`BotDutySlots`): slots 0 and 2 land to capture, slot 1 covers; a bomber among them goes for an enemy-held tower. The rest fight as before.
 - **Code:** `MatchMode.CaptureFields` is the capture rules a mode has (Domination itself; Teams' inner `DominationMode` with `MiddleFieldOnly`), and `MatchManager`, `NetMatch` (server and client sync) and the HUD build a `DominationWorld` for any mode that has one. Teams scoring inside Banner and Domination turns it off (`CaptureMiddleField = false`).
-- **Online:** the server runs it and sends the field like Domination's (`[Net] field:` log lines). As with Domination online, the field shows as the match box's text, not the HUD's field bar, and players respawn at home (only bots use a held field).
+- **Online:** the server runs it and sends the field like Domination's (`[Net] field:` log lines). As with Domination online, the field shows as the match box's text, not the HUD's field bar, and players and bots alike come back at the nearest field their team holds to where they went down (no SPAWN AT choice online yet).
 - **To judge in a playtest:** whether 5 / 5 s is enough to fight over, and whether 3 bots on duty pull too many out of the dogfight.
 
 ## Shared Mode Framework (prototype)
@@ -101,7 +101,7 @@ A mode plays on the Island **as built** unless the level has an arena for it. Th
 - **Play area:** center, radius, ceiling and edge type. The `FlightBoundary` swaps to it (`UseArea` / `RestoreArea`), the minimap is photographed again for the smaller area, and the buoy ring is laid round the new edge.
 - **Hard edge (new):** no autopilot turn-back. Past the edge the HUD counts down OUTSIDE THE ARENA — GET BACK IN 2.1, and after **3 s** outside the plane is out (`DeathCause.OutOfBounds`, breaks up in mid-air, OUT OF THE ARENA). Kill credit follows the crash rule (the last attacker, if recent). Bots turn back toward the middle on their own when they're heading out and will be within the edge margin in 3 s (`BotState.AvoidEdge`, above everything but terrain). The ceiling still pushes down softly.
 - **Airfields:** each can be **closed** for the match (`Airfield.SetOpen`): still scenery, but nobody repairs or spawns there, its AA is off, and the minimap, nearest-field marker and RETURN TO BASE leave it out (with no field at all, RETURN TO BASE and the alarm don't show). Open fields keep their roles: home (spawn, repair, AA), neutral (nothing until captured). Capturing comes with Airfield Domination.
-- **Spawns:** the usual airfields, or an **air start**: every plane appears on a ring in the air, level and facing the middle, in the free slot furthest from everyone already flying (`ArenaRules.SpreadSlot`), so a field of any size spreads round the whole ring. A mode's own spawn pose still comes first.
+- **Spawns:** the usual airfields (a ground start, then air respawns over the field), or an **air start**: every plane appears on a ring in the air, level and facing the middle, in the free slot furthest from everyone already flying (`ArenaRules.SpreadSlot`), so a field of any size spreads round the whole ring. A mode's own spawn pose still comes first.
 - **Bots:** the arena can give its own patrol points (`BotRoster.SetFightAreas`).
 
 | Mode | Arena |

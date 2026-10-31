@@ -28,6 +28,7 @@ namespace WingingIt.Tests
             _mode = new BannerMode();
             _match.SetMode(_mode);
             _match.CountdownLength = 0.2f;
+            _match.IntroLength = 0f;
             _match.OpenClassSelect();
             _match.SelectClass(0);
             float t = Time.realtimeSinceStartup;
@@ -58,7 +59,8 @@ namespace WingingIt.Tests
         [UnityTest]
         public IEnumerator FlyingLowThroughTheEnemyStand_GrabsTheBanner_AndTheCarrierDrags()
         {
-            float topSpeed = _player.Modifiers.Get(FlightStat.MaxSpeed), climb = _player.Modifiers.Get(FlightStat.Climb);
+            // The class's own: the match opens parked, with the gear's drag on, and the grab is in the air.
+            float topSpeed = _player.Stats.GetBase(FlightStat.MaxSpeed), climb = _player.Stats.GetBase(FlightStat.Climb);
             yield return GrabTheEastBanner();
 
             Assert.AreEqual(1, _mode.Board.CarriedBy(_player), "the player took East's banner");

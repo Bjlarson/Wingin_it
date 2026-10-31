@@ -30,6 +30,7 @@ namespace WingingIt.Tests
         IEnumerator StartPlaying()
         {
             _match.CountdownLength = 0.2f;
+            _match.IntroLength = 0f;
             _match.OpenClassSelect();
             _match.SelectClass(0);
             float t = Time.realtimeSinceStartup;

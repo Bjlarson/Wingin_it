@@ -570,22 +570,35 @@ namespace WingingIt.Net
                 ServerRespawn();
         }
 
-        /// <summary>Server: a fresh plane at its spawn now, dead or alive (the start of play). Ends a respawn wait.</summary>
-        public void ServerRespawnNow()
+        /// <summary>
+        /// Server: a fresh plane now, dead or alive (the start of play): parked at <paramref name="takeoffSlot"/> and
+        /// rolling at full throttle (<see cref="PlaneController.StartTakeoffRoll"/>), or at its air spawn without one.
+        /// Ends a respawn wait.
+        /// </summary>
+        public void ServerRespawnNow(Pose? takeoffSlot = null)
         {
             if (!IsServer || Plane == null)
                 return;
             if (_respawning != null)
                 StopCoroutine(_respawning);
             _respawning = null;
-            ServerRespawn();
+            ServerRespawn(takeoffSlot);
         }
 
-        void ServerRespawn()
+        void ServerRespawn(Pose? takeoffSlot = null)
         {
             var session = NetSession.Instance;
-            Pose pose = session.SpawnPose(Team, _spawnIndex, Plane, IsBot && !Plane.IsAlive ? (Vector3?)Plane.Position : null);
-            Plane.Respawn(pose.position, pose.rotation);
+            if (takeoffSlot is { } slot)
+            {
+                Plane.SpawnOnGround(slot.position, slot.rotation);
+                Plane.StartTakeoffRoll();
+            }
+            else
+            {
+                // Back at the nearest field its team holds to where it went down (home, or a captured one).
+                Pose pose = session.SpawnPose(Team, _spawnIndex, Plane, !Plane.IsAlive ? Plane.Position : null);
+                Plane.Respawn(pose.position, pose.rotation);
+            }
             session.OnSpawned(Plane);
             _past.Clear(); // nobody can be shooting at where the last life flew
             _life++;
@@ -799,7 +812,10 @@ namespace WingingIt.Net
                 _knownLife = s.Life;
                 if (s.Alive)
                 {
-                    Plane.Respawn(s.State.Position, s.State.Rotation);
+                    if (s.State.IsGrounded) // the opening takeoff: parked, so the gear starts down
+                        Plane.SpawnOnGround(s.State.Position, s.State.Rotation);
+                    else
+                        Plane.Respawn(s.State.Position, s.State.Rotation);
                     Plane.RestoreState(s.State, teleport: true);
                     NetSession.Instance.OnSpawned(Plane);
                     respawned = true;

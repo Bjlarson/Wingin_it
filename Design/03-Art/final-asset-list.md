@@ -238,7 +238,7 @@ Nothing exists yet (`Audio/` is empty).
 
 | Asset | Notes |
 |---|---|
-| Aircraft carrier (x2 team variants), deck markings, island superstructure, arrestor wires | Spawn + repair zone, destructible |
+| Aircraft carrier (x2 team variants), deck markings, island superstructure, arrestor wires | Spawn + repair zone, destructible. **Carrier, deck markings and island built 2026-10-30** (`ArtSource/Carrier/build_carrier.py`, homes on Island v2 / Shattered Archipelago); team variants, wires and destruction still to come |
 | Carrier AA guns, escort ships | |
 | Ocean wake / bow spray VFX | |
 | King of the Sky zone volumes (3D cylinder shader, capture rings, team tints) | |

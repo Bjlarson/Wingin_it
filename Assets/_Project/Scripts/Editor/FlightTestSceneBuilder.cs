@@ -1037,7 +1037,8 @@ namespace WingingIt.Editor
         /// A sandbagged twin-barrel AA turret. With the airfield pack its head only turns, the cradle in it tilts and the
         /// barrels recoil; the greybox head does both turns. Returns its head (the part that turns).
         /// </summary>
-        static Transform AAGunTurret(Transform parent, string name, Vector3 localPos, AAStats stats, Materials m, AirfieldModels models)
+        internal static Transform AAGunTurret(Transform parent, string name, Vector3 localPos, AAStats stats, Materials m, AirfieldModels models,
+            PackModels baseModels = null, string baseName = "AAGunBase")
         {
             var root = new GameObject(name).transform;
             root.SetParent(parent, false);
@@ -1046,7 +1047,7 @@ namespace WingingIt.Editor
             AAGun gun;
             if (models != null)
             {
-                models.Child("AAGunBase", root, Vector3.zero);
+                (baseModels ?? models).Child(baseName, root, Vector3.zero); // the airfield's sandbag ring, or a carrier's sponson
                 foreach (var (center, size) in new[] { (new Vector3(0f, 0.8f, 0f), new Vector3(8.4f, 1.6f, 8.4f)), (new Vector3(0f, 1.8f, 0f), new Vector3(1.6f, 1.6f, 1.6f)) })
                 {
                     var box = root.gameObject.AddComponent<BoxCollider>();

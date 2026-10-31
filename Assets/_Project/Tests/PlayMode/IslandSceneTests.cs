@@ -718,7 +718,8 @@ namespace WingingIt.Tests
         public void Nature_GrowsAcrossTheIsland_ButNotOnRunwaysOrInTheCity()
         {
             var terrain = Terrain.activeTerrain;
-            var data = terrain.terrainData;
+            // The map as built, not the copy thinned to the player's Trees setting.
+            var data = terrain.TryGetComponent(out WingingIt.Settings.TerrainScenery scenery) ? scenery.Original : terrain.terrainData;
             Assert.Greater(data.treeInstanceCount, 1000, "the island is bare");
             Assert.Greater(data.treePrototypes.Length, 15, "too few kinds of tree, bush and rock");
             var spire = Landmark.All.First(l => l.Region == "City");
