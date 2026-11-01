@@ -71,6 +71,32 @@ namespace WingingIt.Editor
                 EditorSceneManager.OpenScene(open);
         }
 
+        /// <summary>
+        /// Builds just the clouds of every map scene again (seconds, not the minutes of <see cref="BuildAll"/>), over the
+        /// ground already there, then reopens the scene that was open before.
+        /// </summary>
+        public static void RebuildClouds()
+        {
+            string open = SceneManager.GetActiveScene().path;
+            foreach (string name in System.Linq.Enumerable.Concat(GameMaps, TestMaps))
+            {
+                var scene = EditorSceneManager.OpenScene(ScenePath(name), OpenSceneMode.Single);
+                var world = System.Array.Find(scene.GetRootGameObjects(), g => g.name == "World")?.transform;
+                var old = world != null ? world.Find("Clouds") : null;
+                if (old == null)
+                    throw new System.InvalidOperationException($"{ScenePath(name)} has no World/Clouds.");
+                int index = old.GetSiblingIndex();
+                Object.DestroyImmediate(old.gameObject);
+                Physics.SyncTransforms();
+                var sky = name == "Island" ? IslandSceneBuilder.IslandSky() : LoadDefinition(name).sky;
+                MapSkyBuilder.BuildClouds(world, sky, NatureModels.Load()).SetSiblingIndex(index);
+                EditorSceneManager.SaveScene(scene);
+                Debug.Log($"[Winging It] Rebuilt the clouds of {ScenePath(name)}");
+            }
+            if (!string.IsNullOrEmpty(open))
+                EditorSceneManager.OpenScene(open);
+        }
+
         /// <summary>Builds and saves one map's scene, replacing the open scene.</summary>
         public static void Build(MapDefinition map)
         {

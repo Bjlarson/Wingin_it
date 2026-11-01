@@ -1,7 +1,7 @@
 # Living World
 
-Status: In progress. Sections 5 (shadows), 2 (waves) and 1 (ground dust and spray) are built; sections 3 and 4 are proposed.
-Last updated: 2026-10-21
+Status: Built. Sections 5 (shadows), 2 (waves), 1 (ground dust and spray), 4 (boats, on the shipped maps) and 3 (drifting clouds) are built; their optional extras (high decorative cloud layer, cloud shadows, city traffic) are not.
+Last updated: 2026-10-31
 
 ## Summary
 
@@ -157,6 +157,8 @@ Not done yet:
 
 ## 3. Clouds that move, clump and float through the level
 
+**Built (2026-10-31).** See "As built" at the end of this section. The rest of the section is the original proposal.
+
 Clouds today are 12 mirrored banks fixed in place. They're **cover**: `CloudCover` blocks missile locks, AA and HUD markers through 40 m or more of cloud, and the cover volume is exactly the rendered puffs. Moving them means moving the cover too, so the visuals and the maths must never disagree.
 
 ### Behaviour
@@ -184,9 +186,38 @@ Clouds today are 12 mirrored banks fixed in place. They're **cover**: `CloudCove
 
 - `CloudCoverTests` and `IslandSceneTests` today assume fixed mirrored positions: mirrored pairs, a bank centre hides a plane, 60 m+ clearance under every puff, nothing in AA range, a cloud within 10 s of every fight area. Keep the maths tests (they're about the puffs), and turn the placement tests into **sampled-over-time** tests: step the cloud function across a whole match and assert the rules hold at every sample. Add a determinism test (same seed and time, same puffs, run twice).
 
+### As built
+
+On every map (the four shipped ones and the test Island); the menu's clouds stay still.
+
+- **Drift** (`World/CloudMotion.cs`, `CloudDrift` on each `CloudBank`): each bank drifts down the match `Wind` (60°) at **8 m/s** along the lane through its anchor, out to **900 m past the boundary**, then starts again at the upwind end. It shrinks away over the last 600 m before that reach (measured from the map's middle, so it's gone before it wraps, out in the haze) and grows back coming in. Position and shape are a pure function of the shared clock (`WorldClock`, as the boats), so every peer agrees on cover with nothing to sync.
+- **Every bank of a map shares one speed and one loop length** (2 × reach), with starts spread evenly round the loop. Different speeds or path lengths let banks bunch up over time, and the map then emptied to one to three banks for minutes at a time; with a shared loop their spacing never changes. Parallax from different speeds is left to the optional high layer.
+- **Two banks per lane** (`MapSky.cloudsPerLane`), half a loop apart. A drifting bank is over the map only about 60% of the time, so one per lane left about 7 over the Island instead of the 12 fixed ones. With two: Island v2 12 to 15 full banks over the map, Broad Reach 16 to 20, Archipelago 8 to 13, Mountain Range 7 to 9, the test Island 13 to 18 (24 banks built there).
+- **Clump and part:** each bank sways 100 to 200 m across its lane over 4 to 7 minutes, so neighbours drift together into bigger masses and apart again (they merge for free: cover is the union of puffs). Not the scripted converging pairs proposed above.
+- **Bob and breathe:** ±10 m over 60 to 100 s; each puff's radii ±5% on its own 20 to 40 s cycle.
+- **Mirrored fairness:** a mirror drifts down the mirrored lane from minus its twin's start, swaying the mirrored way. At any instant the sky isn't mirrored (both drift the same way), but each team's side gets the same cover over a loop.
+- **Ground:** the builder bakes a lift profile per bank (`CloudDrift.lift`, every 50 m down its path): the highest ground within its reach and sway, plus `cloudClearance` (80 m), its underside at the most breathing and the bob. It climbs at most 1 in 4, so it rises early rather than leaping a ridge.
+- **Keep-outs** (`CloudSky`, read from the level every second or when its pieces change, so they follow the mode's airfields): home AA reach, every air spawn (120 m), landmark tops (120 m) and every approach lane leg (40 m either side, which banks rise over instead: see below). A puff nearing one shrinks smoothly (`CloudMotion.KeepOutScale`) and is gone by the time its centre reaches it, so its edge never crosses in.
+- **Drawn as the cover:** `CloudBank` sets its position, live `Puffs` and its parts (one child per puff) from the same pose every frame and refreshes its bounds (cheap: about 260 puffs on the busiest map). A shrunk puff is scaled to nothing, not switched off (the minimap photo hides and shows renderers). The parts aren't static any more (static batching would freeze them).
+- **Bots** see the moving cover through `CloudCover` as before. Nothing picks a cloud to hide in yet, so "prefer a cloud with life left" became `CloudBank.SecondsLeft` for when something does.
+- **Builder:** `MapSkyBuilder.BuildClouds` (needs a `FlightBoundary` in the scene; `MapSky.cloudDrift`, `cloudSpeed`, `cloudReach`, `cloudFade`, `cloudsPerLane`). `MapSceneBuilder.RebuildClouds()` rebuilds only the clouds of every map scene in seconds.
+- **Tests:** `CloudMotionTests` (EditMode: drift speed and wrap, lane and sway, same time same puffs, fade before the wrap, seconds left, a keep-out shrinks a puff without it ever reaching in, a lane is ridden over without a puff shrinking, capsule distance, lift, one-bank `IsHidden`). `MapSceneTests.Clouds_DriftOverTheMap_ClearOfTheGround` (every map, a whole loop every 10 s: every bank drifts, not static, has a mirror; every puff over the map 60 m clear of the ground; at least 6 full banks over the map). `IslandSceneTests`' cloud tests now step the sky over 900 s every 5 s with the level's keep-outs: mirrored pairs, a hiding spot in every full bank and 60 m under every puff, nothing in home AA reach, no landmark top, air spawn or lane in cloud; plus a new one that the drawn parts match the cover and a bank has moved 8 m down the wind a second later.
+
+Changed rules (measured 2026-10-31):
+- **Cover near fight areas** is now "within 10 s at Fighter cruise for more than half the match, never more than 19 s" (it was "always within 10 s"). The keep-outs are the cost, home AA reach above all: its 800 m round each home gun dissolves about 30% of the full banks over the map, so the home regions go short. On the test Island, with no cloud within 10 s: Summit Radar 76 of 181 samples (worst 18.7 s), The Spire 42, The Pyramid 27, the city 30 (16 s), Lighthouse Rock 20. With no keep-outs it would be 6 to 20. Accepted (Blake, 2026-10-31): nobody camps a home field from cloud. Air spawns cost a little (the city +8), landmark tops less.
+- **Approach lanes** are ridden over, not dissolved: a bank nearing one rises smoothly (over 400 m, `CloudMotion.RideOver`) until no puff would shrink for it. On the test Island the lanes are under the clouds anyway, so it changes nothing there; it's for maps with lanes at cloud height.
+- Without keep-outs, the shipped maps' worst gap is 12 to 18 s (their fixed clouds' worst was 9 to 21 s).
+- **Landmarks seen from mid-map:** a cloud may drift across the view now and then, at most a quarter of the time (Summit Radar, the worst, about a fifth). They were never hidden before.
+
+Not done yet:
+- The high decorative layer and the cloud shadows (both optional).
+- Not looked at in a screenshot or flown by hand; not run online (it uses the same shared clock as the boats).
+
 ---
 
 ## 4. Moving cars and boats
+
+**Built for the shipped maps' boats (2026-10-31).** See "As built" at the end of this section. The proposal below was written for the first Island's city and canal, which is now only the tests' level: none of the four shipped maps has a city or roads, so the moving traffic went to their boats instead (Blake's choice). The city's cars and canal boats are still static.
 
 Cars and boats are static today: `PlaceVehicle` in `CityModels.cs` drops `CarSun`, `CarWhite`, `CarTeal` and `Bus` (up to three per road, in their lanes, right-hand traffic) and `Tugboat` and `Ferry` (five on the canal). They have no colliders and are culled when tiny. Make them move.
 
@@ -211,6 +242,24 @@ Cars and boats are static today: `PlaceVehicle` in `CityModels.cs` drops `CarSun
 - Paths come straight from where `BuildStreets` already knows the lanes are, and from the canal centre in `BuildCanal` (the code near the "Boats" comment), so this is data the builder already has.
 - **Cost:** the update is one cheap path evaluation per vehicle, skipped entirely beyond about 800 m or when the LOD group has culled it. Because it's a function of time, the vehicle is in the right place the instant it comes back into range.
 - **Tests:** EditMode, pure maths: a path follower never leaves its path, wraps cleanly, two cars in a lane never overlap, a boat stays clear of the bridge towers. PlayMode: vehicles have moved after one second and are always on the road or in the canal.
+
+### As built
+
+Boats on the shipped maps that have them (Island v2: Tropics; Shattered Archipelago: Isles, plus the Tropics yacht). Broad Reach and the Mountain Range have no boats.
+
+- **What moves:** every yacht cruises a big loop where one fits (320 to 600 m long, half to 0.7 as wide, 3.5 to 5.5 m/s), else rides at anchor as before. Each village also sends one boat out to work the water off it: an outrigger off the Island's fishing and water villages, a fishing boat off the Archipelago's cliff villages, lapping a small loop (150 to 220 by 70 to 100 m, 2.5 to 3.5 m/s) 120 to 220 m out. The boats moored at the jetties stay moored and bobbing (`Bobber`). Built: Island v2 16 under way and 14 moored; Archipelago 7 under way and 13 moored.
+- **Routes** (`MapDresser.Sail`): a wobbly ellipse (radius ±12%, twice round, a point every 8 m or so, either way round) about a centre, turned at random. If any point of it is shallower than the hull's draft (yachts 6 m, village boats 1.5 m) or isn't `Clear` (the pads, carriers included, the lanes, the landmarks, the boundary and every piece placed so far, such as sea stacks, wrecks and jetties), it tries again up to 8 times, each 8% smaller and turned another way. A route claims its water, so later routes and moored boats keep out of it.
+- **Motion** (`World/BoatRoute.cs`): position is a pure function of time on the shared clock, `distance = start + speed × time` round the closed route (`LoopPath`, also used by the cable car now), so every client agrees with nothing to sync, and it costs one path lookup a frame. The bow faces along the chord 6 m either side, so it turns smoothly at the route's corners. It leans into turns (0.3° per degree turned over those 12 m, at most 6°) and bobs and rocks like a `Bobber` (yachts 0.5 m and 4°, village boats 0.25 m and 4°).
+- **Shared clock** (`World/WorldClock.cs`): the server's time in a network match, else `Time.timeAsDouble`. Like `Time.time` it stands still when the game is paused. The cable car's gondolas run on it now too.
+- **Wake** (`VfxKind.BoatWake`): a **Trail** of spray-white puffs dropped by distance (0.8 per metre, live 3.5 to 5 s) that swell and shrink away where they fall, so the trail fans out behind the stern, plus **Spray** pushed out to the sides from a ring round the stern. It is sized to the hull and runs only while the camera is within 900 m (`BoatRoute.WakeRange`), checked twice a second.
+- **Tests:** `BoatRouteTests` (EditMode: the loop walk wraps both ways, a boat stays on its route and within its heave, moves at its speed and comes round after a lap, the same clock gives the same pose on every peer, it faces along the route and leans into the turn either way round), and `MapSceneTests.BoatsSail_InDeepWater_OffTheFields` (every route on the two sea maps is at sea level, deep enough for its hull, off every field, and not static; moored boats still bob).
+
+Checked in play (Editor stills, Island v2): a yacht and an outrigger sail bow first with their wakes trailing behind. The yacht covered 18 m in 4 s.
+
+Not done yet:
+- The test Island's city cars and canal boats (the original proposal above).
+- Foam rings where a boat meets a ditching, and the boats don't yet ride the wave function (they bob on their own sine, like the moored ones).
+- Boats can be shot through (no colliders), as before.
 
 ---
 
@@ -285,8 +334,8 @@ Not done yet: a Mobile-tier capture pass, and a frame-time check of High on a lo
 | 1 | Shadows (check, tune, blob shadows) **Done** | Mostly settings; fixes the thing that is bothering you most right now | Small to medium |
 | 2 | Waves **Done** | Huge visual win; the sea is most of the screen | Medium |
 | 3 | Ground dust and spray **Done** | The most reactive of the lot; needs the surface lookup | Medium |
-| 4 | Moving cars and boats | Pure data and a small component | Small to medium |
-| 5 | Moving clouds | Biggest risk (touches cover rules, tests, multiplayer), so last and carefully | Medium to large |
+| 4 | Moving cars and boats **Done for the shipped maps' boats** | Pure data and a small component | Small to medium |
+| 5 | Moving clouds **Done** | Biggest risk (touches cover rules, tests, multiplayer), so last and carefully | Medium to large |
 
 ## Performance budget
 
@@ -295,13 +344,13 @@ Target the existing frame budget with no visible change in the Mobile tier.
 - Waves: vertex shader only on Mobile, no transparency, no refraction.
 - Dust and spray: at most 40 puffs per emitting plane, the 4 nearest planes.
 - Traffic: no per-frame work beyond path evaluation, skipped beyond 800 m.
-- Clouds: bounds refreshed at 4 Hz, puff transforms updated for banks within view distance only.
+- Clouds: proposed bounds at 4 Hz and transforms only near the camera; built every frame for every bank instead (about 260 puffs at most, each against a few dozen keep-outs), since the cover must match exactly and it is cheap.
 - Shadows: PC and Mobile tiers as in section 5; blob shadow is one quad per plane.
 
 ## Open questions
 
-- [ ] Wind: one fixed direction for the whole match, or a slow shift over the match? (A shift is livelier but changes where cover is over time.)
-- [ ] Should cloud cover also clump deliberately toward the contested middle, or stay uniform?
+- [x] Wind: one fixed direction for the whole match, or a slow shift over the match? Built fixed (`Wind.Heading`, 60°), 2026-10-31.
+- [x] Should cloud cover also clump deliberately toward the contested middle, or stay uniform? Built uniform: banks keep their lanes and spacing, and sway together and apart, 2026-10-31.
 - [ ] Brown dirt for grass: is the soil-cloud right for the stylised look, or should grass kick up green blades too? (Built as brown soil, 2026-10-21; the solid puffs can read as clods. Needs a look in play.)
 - [ ] Traffic: loop end to end (cheap) or flow through intersections with lights (livelier)?
 - [ ] Do car and boat hits matter (bullets, bombs destroy them)? Proposed: yes later, as a scoring-free "wreck" effect.

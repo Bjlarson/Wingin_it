@@ -285,6 +285,16 @@ namespace WingingIt.Editor
                         speed = new(8f, 13f), shape = Shape.Up, coneAngle = 25f, radius = 2f, gravity = 1.3f, color = Spray,
                         tumble = true, spin = false, sizeCurve = Curve((0f, 1f), (0.8f, 1f), (1f, 0f)), inherit = 0.7f, max = 5 },
                 },
+                // By distance, so a faster boat lays the same trail, only longer; the puffs stay where they're dropped,
+                // swelling then shrinking away, so the trail fans out behind the hull. Spray spreads to the sides.
+                [VfxKind.BoatWake] = new[]
+                {
+                    new Spec { name = "Trail", meshes = puffs, ratePerMetre = 0.8f, life = new(3.5f, 5f), size = new(1.4f, 2.2f),
+                        radius = 0.6f, color = Spray, sizeCurve = Curve((0f, 0.45f), (0.3f, 1f), (0.75f, 0.8f), (1f, 0f)), max = 30 },
+                    new Spec { name = "Spray", meshes = puffs, ratePerMetre = 0.5f, life = new(1.6f, 2.4f), size = new(0.9f, 1.4f),
+                        speed = new(0.8f, 1.6f), shape = Shape.Ring, radius = 1.2f, drag = 0.6f, color = Spray, sizeCurve = Swell,
+                        max = 16 },
+                },
             };
 
             var entries = new List<VfxLibrary.Entry>();

@@ -49,5 +49,10 @@ namespace WingingIt.Effects
         /// tinted and tuned live by <see cref="Flight.GroundKickup"/>. Droplets only over water.
         /// </summary>
         GroundKickup,
+        /// <summary>
+        /// Foam behind a boat under way: a trail of puffs left on the water, spreading as they go, and spray pushed out
+        /// to the sides. Started and stopped by <see cref="World.BoatRoute"/>.
+        /// </summary>
+        BoatWake,
     }
 }

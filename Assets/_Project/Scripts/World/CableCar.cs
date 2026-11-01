@@ -38,11 +38,8 @@ namespace WingingIt.World
 
         void Measure()
         {
-            int n = loop.Length;
-            _cumulative = new float[n + 1];
-            for (int i = 0; i < n; i++)
-                _cumulative[i + 1] = _cumulative[i] + Vector3.Distance(loop[i], loop[(i + 1) % n]);
-            _length = _cumulative[n];
+            _cumulative = LoopPath.Measure(loop);
+            _length = _cumulative[loop.Length];
         }
 
         /// <summary>The point <paramref name="distance"/> m round the loop, and the cable's direction there.</summary>
@@ -53,17 +50,11 @@ namespace WingingIt.World
             int n = loop.Length;
             if (n < 2 || _length <= 0f)
                 return (n > 0 ? loop[0] : transform.position, Vector3.forward);
-            distance = Mathf.Repeat(distance, _length);
-            int i = 0;
-            while (i < n - 1 && _cumulative[i + 1] < distance)
-                i++;
-            Vector3 a = loop[i], b = loop[(i + 1) % n];
-            float seg = _cumulative[i + 1] - _cumulative[i];
-            float t = seg > 0f ? (distance - _cumulative[i]) / seg : 0f;
-            return (Vector3.Lerp(a, b, t), (b - a).normalized);
+            return LoopPath.At(loop, _cumulative, distance);
         }
 
-        void Update() => Place(Time.time * speed);
+        // On the shared clock, so every player sees the gondolas in the same places.
+        void Update() => Place((float)(WorldClock.Now * speed % Length));
 
         void Place(float offset)
         {

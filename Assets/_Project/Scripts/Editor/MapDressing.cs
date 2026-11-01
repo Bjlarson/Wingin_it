@@ -57,9 +57,9 @@ namespace WingingIt.Editor
             foreach (var v in d.Sites(5, 700f, p => d.AboveSea(p) is > -4f and < -0.5f && d.NearLand(p, 160f) && d.Clear(p, 45f, false)))
                 WaterVillage(d, pack, v);
 
-            // Yachts off the coasts, in deep water but in sight of land.
+            // Yachts off the coasts, in deep water but in sight of land: cruising round, or at anchor where there's no room.
             foreach (var p in d.Sites(10, 450f, p => d.AboveSea(p) < -8f && d.NearLand(p, 900f) && d.Clear(p, 25f, false)))
-                d.Float(pack, "Sailboat", p, d.Range(0f, 360f), 0.5f, 4f);
+                Yacht(d, pack, p);
 
             // Lighthouses on two headlands, far apart (the landmarks pack's, without a landmark beacon).
             var lighthouses = LandmarkModels.Load();
@@ -141,6 +141,7 @@ namespace WingingIt.Editor
                         d.Float(pack, "Outrigger", p, D.YawToward(sea) + d.Range(-25f, 25f), 0.25f, 4f);
                 }
             }
+            FishingGround(d, pack, "Outrigger", shore.Value + sea * d.Range(140f, 220f));
         }
 
         static void WaterVillage(D d, MapPackModels pack, Vector2 v)
@@ -167,7 +168,21 @@ namespace WingingIt.Editor
                 if (d.AboveSea(p) < -1f)
                     d.Float(pack, "Outrigger", p, yaw + d.Range(-30f, 30f), 0.25f, 4f);
             }
+            FishingGround(d, pack, "Outrigger", v + sea * d.Range(140f, 220f));
         }
+
+        /// <summary>A yacht cruising a big loop round <paramref name="p"/>, or riding at anchor there when none fits.</summary>
+        static void Yacht(D d, MapPackModels pack, Vector2 p)
+        {
+            float length = d.Range(320f, 600f);
+            if (d.Sail(pack, "Sailboat", p, length, length * d.Range(0.5f, 0.7f), d.Range(3.5f, 5.5f), 6f, 0.5f, 4f) == null
+                && d.Clear(p, 25f, false))
+                d.Float(pack, "Sailboat", p, d.Range(0f, 360f), 0.5f, 4f);
+        }
+
+        /// <summary>One of a village's boats out working the water off it: slow laps of a small loop, where one fits.</summary>
+        static void FishingGround(D d, MapPackModels pack, string boat, Vector2 centre) =>
+            d.Sail(pack, boat, centre, d.Range(150f, 220f), d.Range(70f, 100f), d.Range(2.5f, 3.5f), 1.5f, 0.25f, 4f);
 
         /// <summary>A long house (most villages) facing downhill, and up to <paramref name="count"/> huts round it facing in.</summary>
         static void Huts(D d, MapPackModels pack, Vector2 v, int count)
@@ -350,7 +365,7 @@ namespace WingingIt.Editor
 
             if (tropics != null)
                 foreach (var p in d.Sites(9, 380f, p => d.AboveSea(p) < -10f && d.Clear(p, 25f, false)))
-                    d.Float(tropics, "Sailboat", p, d.Range(0f, 360f), 0.5f, 4f);
+                    Yacht(d, tropics, p);
 
             foreach (var c in d.Sites(70, 130f, p => d.AboveSea(p) is > 4f and < 300f && d.Slope(p) < 30f))
                 d.Grove(pack, new[] { "TreeOlive", "TreeOlive", "TreeCypress" }, c, 60f, 14, p => d.AboveSea(p) > 3f && d.Slope(p) < 34f);
@@ -399,6 +414,7 @@ namespace WingingIt.Editor
                         if (d.AboveSea(q) < -1.5f && d.Clear(q, 6f, false))
                             d.Float(pack, "FishingBoat", q, d.Range(0f, 360f), 0.25f, 4f);
                     }
+                    FishingGround(d, pack, "FishingBoat", p + sea * d.Range(120f, 200f));
                     break;
                 }
             }

@@ -163,6 +163,101 @@ namespace WingingIt.Tests
             });
         }
 
+        /// <summary>
+        /// Yachts cruise and a village boat or two work the water (living-world.md, section 4): every route is closed,
+        /// afloat in water deep enough for its hull, clear of every field (carriers too), and the boats aren't static.
+        /// </summary>
+        [TestCase("IslandV2", 6)]
+        [TestCase("ShatteredArchipelago", 4)]
+        public void BoatsSail_InDeepWater_OffTheFields(string mapName, int atLeast)
+        {
+            WithScene(mapName, scene =>
+            {
+                var terrain = InScene<Terrain>(scene)[0];
+                var map = InScene<MapScene>(scene)[0].Definition;
+                var boats = InScene<BoatRoute>(scene);
+                Assert.GreaterOrEqual(boats.Length, atLeast, "boats under way");
+                Assert.IsTrue(System.Array.Exists(boats, b => b.name == "Sailboat"), "a yacht cruising");
+                Assert.IsNotEmpty(InScene<Bobber>(scene), "moored boats still bob at the jetties");
+                foreach (var boat in boats)
+                {
+                    Assert.IsFalse(boat.gameObject.isStatic, $"{boat.name} is static");
+                    Assert.GreaterOrEqual(boat.Route.Length, 24, $"{boat.name}'s route");
+                    Assert.Greater(boat.Speed, 0f);
+                    float draft = boat.name == "Sailboat" ? 6f : 1.5f;
+                    foreach (var p in boat.Route)
+                    {
+                        Assert.AreEqual(map.seaLevel, p.y, 1e-3f, $"{boat.name}'s route at sea level");
+                        float ground = terrain.SampleHeight(p) + terrain.transform.position.y;
+                        Assert.Less(ground, map.seaLevel - draft + 0.5f, $"{boat.name} aground at ({p.x:F0}, {p.z:F0})");
+                        foreach (var field in map.layout.airfields)
+                        {
+                            var local = Quaternion.Euler(0f, -field.yaw, 0f) *
+                                new Vector3(p.x - field.position.x, 0f, p.z - field.position.y);
+                            Assert.IsFalse(Mathf.Abs(local.x) < 130f && Mathf.Abs(local.z) < 400f,
+                                $"{boat.name} sails through {field.name}");
+                        }
+                    }
+                }
+            });
+        }
+
+        /// <summary>
+        /// living-world.md, section 3: every bank drifts (so none is static-batched in place), and stepped round a whole
+        /// loop of the sky, every puff over the map floats 60 m or more clear of what's under it, there are always plenty
+        /// of full-size banks over the map, and each bank of a mirrored sky has a twin down the mirrored lane.
+        /// </summary>
+        [TestCaseSource(nameof(Maps))]
+        public void Clouds_DriftOverTheMap_ClearOfTheGround(string mapName)
+        {
+            WithScene(mapName, scene =>
+            {
+                var boundary = InScene<FlightBoundary>(scene)[0];
+                var banks = InScene<CloudBank>(scene);
+                var sky = mapName == "Island" ? null : InScene<MapScene>(scene)[0].Definition.sky;
+                Physics.SyncTransforms();
+                foreach (var bank in banks)
+                {
+                    Assert.IsTrue(bank.Drifts, $"{bank.name} doesn't drift");
+                    foreach (var t in bank.GetComponentsInChildren<Transform>())
+                        Assert.IsFalse(t.gameObject.isStatic, $"{t.name} of {bank.name} is static");
+                    Assert.AreEqual(bank.RestPuffs.Count, bank.transform.childCount, $"{bank.name}: a part per puff");
+                }
+                if (sky == null || sky.mirrorClouds)
+                    foreach (var bank in banks)
+                        Assert.IsTrue(System.Array.Exists(banks, b => Mathf.Abs(b.Drift.lane + bank.Drift.lane) < 0.01f &&
+                            Mathf.Abs(b.Drift.start + bank.Drift.start) < 0.01f && b.RestPuffs.Count == bank.RestPuffs.Count),
+                            $"{bank.name} has no mirror for the other team");
+
+                var d0 = banks[0].Drift;
+                double loop = 2d * d0.reach / d0.speed;
+                var puffs = new CloudPuff[64];
+                for (double time = 0d; time <= loop; time += 10d)
+                {
+                    int full = 0;
+                    foreach (var bank in banks)
+                    {
+                        Vector3 origin = bank.PoseAt(time, null, puffs);
+                        if (boundary.HorizontalDistance(origin) > boundary.radius)
+                            continue;
+                        if (CloudMotion.Life(bank.Drift, origin) > 0.9f)
+                            full++;
+                        for (int i = 0; i < bank.RestPuffs.Count; i++)
+                        {
+                            if (puffs[i].radii.x <= 0.01f)
+                                continue;
+                            Vector3 bottom = origin + puffs[i].center - Vector3.up * puffs[i].radii.y;
+                            foreach (var hit in Physics.RaycastAll(bottom, Vector3.down, 3000f, ~0, QueryTriggerInteraction.Ignore))
+                                if (hit.collider.gameObject.scene == scene) // not the menu's stage, if it's open
+                                    Assert.GreaterOrEqual(hit.distance, 60f,
+                                        $"{bank.name} at {time:0} s sits on {hit.collider.name}: no room to fly under it");
+                        }
+                    }
+                    Assert.GreaterOrEqual(full, 6, $"only {full} full banks over the map at {time:0} s");
+                }
+            });
+        }
+
         [Test]
         public void IslandMapKeepsItsScenery()
         {

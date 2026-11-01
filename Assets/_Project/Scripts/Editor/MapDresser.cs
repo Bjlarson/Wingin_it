@@ -267,6 +267,53 @@ namespace WingingIt.Editor
         }
 
         /// <summary>
+        /// A boat sailing a loop round <paramref name="centre"/> (<see cref="BoatRoute"/>): a wobbly ellipse about
+        /// <paramref name="length"/> by <paramref name="width"/> m, turned at random, tried again smaller and turned
+        /// another way until all of it is at least <paramref name="depth"/> m deep and clear of the pads, lanes, landmarks
+        /// and everything placed so far. Claims the water it sails. Null when no loop fits (place it moored instead).
+        /// </summary>
+        public GameObject Sail(MapPackModels pack, string name, Vector2 centre, float length, float width, float speed, float depth,
+            float heave = 0.35f, float rock = 3f)
+        {
+            float hull = pack.Radius(name);
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                float shrink = 1f - attempt * 0.08f;
+                float a = length * 0.5f * shrink, b = width * 0.5f * shrink;
+                var loop = Ellipse(centre, a, b, Range(0f, 360f), Range(0f, Mathf.PI * 2f), Rng.NextDouble() < 0.5);
+                if (!loop.TrueForAll(p => AboveSea(p) < -depth && Clear(p, hull, false)))
+                    continue;
+                var route = loop.ConvertAll(p => new Vector3(p.x, Map.seaLevel, p.y)).ToArray();
+                var go = pack.Place(name, Group, route[0], Quaternion.identity, Vector3.one, null);
+                go.isStatic = false;
+                // The wake trails from the stern (the models' bows point down +z), sized to the hull.
+                go.AddComponent<BoatRoute>().Configure(route, speed, Range(0f, 1f), heave, rock, Range(4f, 7f),
+                    new Vector3(0f, 0.1f, -hull * 0.8f), Mathf.Clamp(hull / 5f, 0.8f, 1.6f));
+                Claim(centre, Mathf.Max(a, b) * 1.15f + hull);
+                Count(name);
+                return go;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// A closed loop round an ellipse (half axes <paramref name="a"/> along <paramref name="yaw"/>, <paramref name="b"/>
+        /// across), its radius wobbling ±12% twice round so it isn't a perfect oval, a point every 8 m or so.
+        /// </summary>
+        static List<Vector2> Ellipse(Vector2 centre, float a, float b, float yaw, float wobble, bool clockwise)
+        {
+            int n = Mathf.Max(24, Mathf.CeilToInt(Mathf.PI * (a + b) / 8f));
+            var points = new List<Vector2>(n);
+            for (int i = 0; i < n; i++)
+            {
+                float t = (clockwise ? -i : i) * Mathf.PI * 2f / n;
+                float r = 1f + 0.12f * Mathf.Sin(2f * t + wobble);
+                points.Add(centre + Rotate(new Vector2(Mathf.Sin(t) * b, Mathf.Cos(t) * a) * r, yaw));
+            }
+            return points;
+        }
+
+        /// <summary>
         /// A rotor (sails, a wind wheel) on <paramref name="body"/>: modelled lying in its xz plane round its hub, stood
         /// up to face the body's +z and turned about its own y by a <see cref="Spinner"/>.
         /// </summary>
@@ -356,7 +403,7 @@ namespace WingingIt.Editor
 
             foreach (var t in Group.GetComponentsInChildren<Transform>())
                 t.gameObject.isStatic = t.GetComponentInParent<Bobber>() == null && t.GetComponent<Spinner>() == null
-                    && t.GetComponentInParent<CableCar>() == null;
+                    && t.GetComponentInParent<CableCar>() == null && t.GetComponentInParent<BoatRoute>() == null;
 
             var summary = new System.Text.StringBuilder();
             foreach (var kv in _counts)

@@ -111,16 +111,21 @@ namespace WingingIt.Editor
 
         /// <summary>
         /// Puffy cloud banks (<see cref="CloudBank"/>): an ellipsoid core with puffs around and on top of it, rendered as
-        /// collider-less white spheres that match the cover volume. With <see cref="MapSky.mirrorClouds"/>, each bank and
+        /// collider-less white puffs that match the cover volume. With <see cref="MapSky.mirrorClouds"/>, each bank and
         /// its mirror share one altitude (the higher of the two needed to clear the ground), so both teams' clouds are the
-        /// same. Needs the ground's colliders in the scene: the clearance is found by raycasting down.
+        /// same. With <see cref="MapSky.cloudDrift"/> and a <see cref="FlightBoundary"/> in the scene, each bank drifts
+        /// (<see cref="Drift"/>); a mirror drifts down the mirrored lane. Needs the ground's colliders in the scene: the
+        /// clearance is found by raycasting down.
         /// </summary>
         public static Transform BuildClouds(Transform parent, MapSky sky, NatureModels nature)
         {
             var group = new GameObject("Clouds").transform;
             group.SetParent(parent, false);
             var mat = B.Materials.Mat("Greybox_Cloud", new Color(0.97f, 0.98f, 1f), smoothness: 0f);
-            int n = 0;
+            var boundary = sky.cloudDrift ? Object.FindFirstObjectByType<FlightBoundary>() : null;
+            // Drifting, a bank is over the map only part of the time, so each lane carries several, spread round the loop.
+            int copies = boundary != null ? Mathf.Max(1, sky.cloudsPerLane) : 1;
+            int n = 0, lane = 0, count = System.Linq.Enumerable.Count(sky.AllClouds()) * copies;
             foreach (var bank in sky.clouds)
             {
                 var puffs = CloudPuffs(bank.radius, bank.seed, sky.cloudCoreHalfHeight);
@@ -131,15 +136,131 @@ namespace WingingIt.Editor
                 foreach (var at in sky.mirrorClouds ? new[] { bank.xz, -bank.xz } : new[] { bank.xz })
                     y = Mathf.Max(y, HighestPointNear(at, bank.radius) + sky.cloudClearance + underside);
 
-                BuildCloudBank(group, $"Cloud {++n}", new Vector3(bank.xz.x, y, bank.xz.y), puffs, mat, nature);
-                if (!sky.mirrorClouds)
-                    continue;
                 var mirrored = new CloudPuff[puffs.Length];
                 for (int i = 0; i < puffs.Length; i++)
                     mirrored[i] = new CloudPuff(new Vector3(-puffs[i].center.x, puffs[i].center.y, -puffs[i].center.z), puffs[i].radii);
-                BuildCloudBank(group, $"Cloud {++n}", new Vector3(-bank.xz.x, y, -bank.xz.y), mirrored, mat, nature);
+                int index = sky.mirrorClouds ? 2 * lane++ : lane++;
+                var drift = boundary != null ? Drift(sky, boundary, bank, y, index, count, puffs) : default;
+                var twin = boundary != null && sky.mirrorClouds ? Mirror(drift, sky, mirrored) : default;
+                for (int c = 0; c < copies; c++)
+                {
+                    // Copy c is c / copies of the loop further on: the index it would have had, as Drift spaces them.
+                    var shifted = Shift(drift, c * 2f * drift.reach / copies);
+                    BuildCloudBank(group, $"Cloud {++n}", new Vector3(bank.xz.x, y, bank.xz.y), puffs, shifted, mat, nature);
+                    if (sky.mirrorClouds)
+                        BuildCloudBank(group, $"Cloud {++n}", new Vector3(-bank.xz.x, y, -bank.xz.y), mirrored, Mirror(shifted, twin),
+                            mat, nature);
+                }
             }
             return group;
+        }
+
+        /// <summary><paramref name="drift"/> starting <paramref name="by"/> m further round its loop.</summary>
+        static CloudDrift Shift(CloudDrift drift, float by)
+        {
+            if (drift.enabled)
+                drift.start = Mathf.Repeat(drift.start + drift.reach + by, 2f * drift.reach) - drift.reach;
+            return drift;
+        }
+
+        /// <summary>The mirror's drift (<paramref name="twin"/>, its lift already made) with the mirror of <paramref name="drift"/>'s start.</summary>
+        static CloudDrift Mirror(CloudDrift drift, CloudDrift twin)
+        {
+            twin.start = -drift.start;
+            return twin;
+        }
+
+        /// <summary>A drifting bank's bob (m up and down) and how much its puffs breathe (share of their radii).</summary>
+        const float DriftBob = 10f, DriftBreathe = 0.05f;
+        /// <summary>Metres between the samples of a bank's lift profile, and the steepest it climbs (m up per m along).</summary>
+        const float LiftStep = 50f, LiftSlope = 0.25f;
+
+        /// <summary>
+        /// How a bank drifts: down the match <see cref="Wind"/> along the lane through its anchor, from the boundary's
+        /// middle out to <see cref="MapSky.cloudReach"/> past its edge, all at one speed; with a slow sway across the lane
+        /// (so neighbours bunch up and drift apart over a few minutes), a bob and breathing puffs; lifted over high ground
+        /// along the way (<see cref="Lift"/>). Bank <paramref name="index"/> of <paramref name="count"/> starts that share
+        /// of the way round the loop: spread evenly, so there are always about as many over the map (a mirror starts at
+        /// minus its bank's start, which keeps the spread even: see <see cref="Mirror"/>).
+        /// </summary>
+        static CloudDrift Drift(MapSky sky, FlightBoundary boundary, CloudBankAnchor bank, float altitude, int index, int count,
+            CloudPuff[] puffs)
+        {
+            var rng = new System.Random(bank.seed * 7919 + 1);
+            float Range(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+            var wind = new Vector2(Wind.Direction.x, Wind.Direction.z);
+            var middle = new Vector2(boundary.Center.x, boundary.Center.z);
+            var drift = new CloudDrift
+            {
+                enabled = true, middle = middle, wind = wind, reach = boundary.radius + sky.cloudReach, fade = sky.cloudFade,
+                speed = sky.cloudSpeed,
+                sway = Range(100f, 200f), swayPeriod = Range(240f, 420f), swayPhase = Range(0f, Mathf.PI * 2f),
+                bob = DriftBob, bobPeriod = Range(60f, 100f), bobPhase = Range(0f, Mathf.PI * 2f),
+                breathe = DriftBreathe, seed = bank.seed, altitude = altitude, liftStep = LiftStep,
+            };
+            // With mirrors, bank k (index 2k) starts at (2k + 0.5) steps of 2 reach / count, its mirror at minus that,
+            // which is (count - 2k - 0.5) steps: the odd half-steps between. Without, each bank takes the next step.
+            float step = 2f * drift.reach / count;
+            drift.start = -drift.reach + step * (index + 0.5f);
+            drift.lane = Vector2.Dot(bank.xz - middle, drift.Across);
+            drift.lift = Lift(drift, sky, puffs);
+            return drift;
+        }
+
+        /// <summary>The drift of a bank's mirror through the middle: the mirrored lane and sway, from the mirrored start.</summary>
+        static CloudDrift Mirror(CloudDrift drift, MapSky sky, CloudPuff[] puffs)
+        {
+            drift.start = -drift.start;
+            drift.lane = -drift.lane;
+            drift.swayPhase += Mathf.PI;
+            drift.lift = Lift(drift, sky, puffs);
+            return drift;
+        }
+
+        /// <summary>
+        /// The lowest the bank's centre may be at each <see cref="LiftStep"/> down its path: its underside (breathing and
+        /// bobbing at their most) <see cref="MapSky.cloudClearance"/> above the highest ground anywhere it can reach
+        /// there, swaying included. Then smoothed so it never climbs steeper than <see cref="LiftSlope"/>: it starts
+        /// rising early rather than leaping a ridge.
+        /// </summary>
+        static float[] Lift(CloudDrift drift, MapSky sky, CloudPuff[] puffs)
+        {
+            float underside = 0f, extent = 0f;
+            foreach (var p in puffs)
+            {
+                underside = Mathf.Max(underside, p.radii.y * (1f + drift.breathe) - p.center.y);
+                extent = Mathf.Max(extent,
+                    new Vector2(p.center.x, p.center.z).magnitude + Mathf.Max(p.radii.x, p.radii.z) * (1f + drift.breathe));
+            }
+            int count = Mathf.Max(2, Mathf.CeilToInt(2f * drift.reach / LiftStep) + 1);
+            var lift = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 xz = drift.middle + drift.wind * (-drift.reach + i * LiftStep) + drift.Across * drift.lane;
+                lift[i] = HighestPointWithin(xz, extent + drift.sway, 50f) + sky.cloudClearance + underside + drift.bob;
+            }
+            float fall = LiftSlope * LiftStep;
+            for (int i = 1; i < count; i++)
+                lift[i] = Mathf.Max(lift[i], lift[i - 1] - fall);
+            for (int i = count - 2; i >= 0; i--)
+                lift[i] = Mathf.Max(lift[i], lift[i + 1] - fall);
+            return lift;
+        }
+
+        /// <summary>The highest solid surface on a grid every <paramref name="spacing"/> m within <paramref name="radius"/> of <paramref name="xz"/>.</summary>
+        static float HighestPointWithin(Vector2 xz, float radius, float spacing)
+        {
+            float best = 0f;
+            for (float dz = -radius; dz <= radius; dz += spacing)
+            for (float dx = -radius; dx <= radius; dx += spacing)
+            {
+                if (dx * dx + dz * dz > radius * radius)
+                    continue;
+                var from = new Vector3(xz.x + dx, 2000f, xz.y + dz);
+                if (Physics.Raycast(from, Vector3.down, out var hit, 3000f, ~0, QueryTriggerInteraction.Ignore))
+                    best = Mathf.Max(best, hit.point.y);
+            }
+            return best;
         }
 
         /// <summary>One bank's puffs, relative to its center: a big flat core, a ring of side puffs, and two on top.</summary>
@@ -173,10 +294,13 @@ namespace WingingIt.Editor
         /// One bank: a faceted puff mesh per cover puff (the nature pack's unit-radius CloudPuffA-C, scaled to its radii),
         /// or a greybox sphere when the pack hasn't been generated.
         /// </summary>
-        static void BuildCloudBank(Transform parent, string name, Vector3 position, CloudPuff[] puffs, Material mat, NatureModels nature)
+        static void BuildCloudBank(Transform parent, string name, Vector3 position, CloudPuff[] puffs, CloudDrift drift,
+            Material mat, NatureModels nature)
         {
             var root = new GameObject(name).transform;
             root.SetParent(parent, false);
+            if (drift.enabled)
+                position = CloudMotion.Origin(drift, 0d); // where it is at time 0, so the scene shows it as play starts
             root.position = position;
             for (int i = 0; i < puffs.Length; i++)
             {
@@ -197,9 +321,9 @@ namespace WingingIt.Editor
                 }
                 r.receiveShadows = false;
             }
-            root.gameObject.AddComponent<CloudBank>().Configure(puffs);
+            root.gameObject.AddComponent<CloudBank>().Configure(puffs, drift, nature != null ? 1f : 2f);
             foreach (var t in root.GetComponentsInChildren<Transform>())
-                t.gameObject.isStatic = true;
+                t.gameObject.isStatic = !drift.enabled; // a drifting bank moves its puffs: static batching would freeze them
         }
 
         /// <summary>The highest solid surface (ground, sea, building) at <paramref name="xz"/> or within <paramref name="radius"/> of it.</summary>
