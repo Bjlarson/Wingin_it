@@ -120,6 +120,9 @@ namespace WingingIt.Match
         /// </summary>
         public virtual DominationMode CaptureFields => null;
 
+        /// <summary>The radar stations' rules if this mode plays them (Teams), else null: the match then runs a <see cref="RadarWorld"/>.</summary>
+        public virtual RadarRules RadarStations => null;
+
         /// <summary>
         /// A team that has won before time is up (3 captures, every field held, last plane), <see cref="MatchScore.Draw"/>
         /// if it's over with nobody winning (the last planes went down together), or null to play on.
@@ -197,8 +200,11 @@ namespace WingingIt.Match
         public int AssistPoints = 20;
         /// <summary>The middle capture field can be taken (Phase 8 objective). Off for the Teams scoring inside other modes.</summary>
         public bool CaptureMiddleField = true;
+        /// <summary>The radar stations can be taken (Phase 8 objective). Off for the Teams scoring inside other modes.</summary>
+        public bool CaptureRadar = true;
 
         DominationMode _fields;
+        RadarRules _radar;
 
         public override MatchScore CreateScore(int teamCount) => new(teamCount, KillPoints, AssistPoints);
 
@@ -213,6 +219,9 @@ namespace WingingIt.Match
             HoldAllToWin = 0f,
             BotDutySlots = 3,
         };
+
+        /// <summary>The radar stations: taken by flying low over them, 100 to the team and 50 per pilot, vision while held.</summary>
+        public override RadarRules RadarStations => !CaptureRadar ? null : _radar ??= new RadarRules();
 
         public override void Tick(MatchScore score, float dt) => CaptureFields?.Tick(score, dt);
 
@@ -248,7 +257,7 @@ namespace WingingIt.Match
             new("SCORE", p => p.Points.ToString(), 1f, 80f, 10f),
         };
 
-        readonly TeamsMode _teams = new() { CaptureMiddleField = false };
+        readonly TeamsMode _teams = new() { CaptureMiddleField = false, CaptureRadar = false };
 
         public int CapturePoints = 300;
         public int CapturesToWin = 3;
@@ -323,7 +332,7 @@ namespace WingingIt.Match
             new("SCORE", p => p.Points.ToString(), 1f, 80f, 10f),
         };
 
-        readonly TeamsMode _teams = new() { CaptureMiddleField = false };
+        readonly TeamsMode _teams = new() { CaptureMiddleField = false, CaptureRadar = false };
         float _holdClock;
 
         public int CapturePoints = 100;

@@ -85,6 +85,7 @@ namespace WingingIt.Match
         List<Vector3> _levelFightAreas;
         BannerWorld _banners;
         DominationWorld _fields;
+        RadarWorld _radar;
         Airfield _spawnChoice; // the player's pick on the respawn screen; null = the usual (nearest friendly field)
         bool _dismissed;
         PlaneRespawner _respawner;
@@ -127,6 +128,8 @@ namespace WingingIt.Match
         public BannerWorld Banners => _banners;
         /// <summary>The capture fields in the level (Airfield Domination's, Teams' middle field); null in other modes and before the first frame of play.</summary>
         public DominationWorld Fields => _fields;
+        /// <summary>The radar stations in the level (Teams'); null in other modes and before the first frame of play.</summary>
+        public RadarWorld Radar => _radar;
         /// <summary>Teams in play: the level's (two), or one per pilot in a free-for-all mode.</summary>
         public int TeamCount => _mode != null && _mode.IsFreeForAll ? _mode.FreeForAllSize : roster != null ? roster.TeamCount : 2;
         public BotRoster Roster => roster;
@@ -510,6 +513,7 @@ namespace WingingIt.Match
             _mode.Tick(_score, dt);
             TickBanners(dt);
             TickFields(dt);
+            TickRadar(dt);
             if (_mode.Lives > 0)
                 RegisterPilots(); // a plane that joined late counts as still flying, so the last-plane check can't end it early
             if (_mode.EarlyWinner(_score) != null)
@@ -639,13 +643,25 @@ namespace WingingIt.Match
             _fields?.Tick(_score, dt);
         }
 
-        /// <summary>The level as built again: no banners out, every capture field neutral and dormant.</summary>
+        /// <summary>Radar stations (Teams'): captures by flying low over them, and the vision they give (made on first use).</summary>
+        void TickRadar(float dt)
+        {
+            var rules = _mode.RadarStations;
+            if (rules == null)
+                return;
+            _radar ??= RadarWorld.Create(rules);
+            _radar?.Tick(_score, dt);
+        }
+
+        /// <summary>The level as built again: no banners out, every capture field and radar station neutral and dormant.</summary>
         void DropModeWorlds()
         {
             _banners?.Dispose();
             _banners = null;
             _fields?.Dispose();
             _fields = null;
+            _radar?.Dispose();
+            _radar = null;
             _spawnChoice = null;
         }
 

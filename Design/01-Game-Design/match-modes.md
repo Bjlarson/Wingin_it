@@ -50,6 +50,7 @@ Every point a pilot earns goes to their team's score and their own (personal sco
 | Objective | Set by each objective | `MatchManager.AwardObjective(team, points, label, pilot)`: for Phase 8 convoys, supply drops and radar |
 | Central captured | **100** + **50** per capturing pilot | Teams' one capture field, as in Airfield Domination ([below](#central-capture-in-teams-built-2026-10-30)) |
 | Central held | **5** every 5 s | Team score only |
+| Radar captured | **100** + **50** per pilot in the zone | Taken by flying low over the Summit Radar; the owner sees enemies within 1.8 km of it ([objectives](../02-Mechanics/objectives.md#radar-stations-built-2026-10-31)) |
 | Crash nobody caused, team kill | 0 | The death still counts on the scoreboard |
 
 Assists count toward team score (so focus fire pays a little more than a duel: a kill with two helpers is worth 90). **Revisit after playtests** along with the point values. Every award raises `MatchScore.Awarded` (team, pilot, points, kind, label) for the score popups and kill feed still to come.

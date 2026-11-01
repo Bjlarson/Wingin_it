@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WingingIt.Effects;
+using WingingIt.World;
 
 namespace WingingIt.Flight
 {
@@ -239,14 +240,15 @@ namespace WingingIt.Flight
 
         /// <summary>
         /// Whether <paramref name="target"/> shows up on <paramref name="team"/>'s radar: a living Support on that
-        /// team (other than the target) is within its radar range, or the target is towing a banner (Capture the Banner:
-        /// the carrier shows to every enemy the whole time). Passive, always on.
+        /// team (other than the target) is within its radar range, a radar station the team owns sees it
+        /// (<see cref="RadarStation"/>), or the target is towing a banner (Capture the Banner: the carrier shows to every
+        /// enemy the whole time). Passive, always on.
         /// </summary>
         public static bool IsRevealedTo(PlaneController target, int team)
         {
             if (target == null || !target.IsAlive || target.Team == team)
                 return false;
-            if (target.CarryingBanner)
+            if (target.CarryingBanner || RadarStation.Reveals(target.Position, team))
                 return true;
             foreach (var a in _all)
             {

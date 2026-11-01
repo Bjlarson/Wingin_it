@@ -102,7 +102,7 @@ namespace WingingIt.UI
         {
             var board = world.Board;
             int n = board.FieldCount;
-            float x = width / 2f - (n * FieldChipW + (n - 1) * FieldChipGap) / 2f;
+            float x = ChipX(0, n + RadarChipCount, width); // the radar chips follow on the right
             for (int i = 0; i < n; i++, x += FieldChipW + FieldChipGap)
             {
                 var f = board.Get(i);

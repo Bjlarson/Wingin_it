@@ -416,6 +416,58 @@ namespace WingingIt.Net
         }
     }
 
+    /// <summary>One radar station as the server has it: owner, the team capturing it and how far (in 255ths), contested.</summary>
+    public struct RadarLine
+    {
+        public sbyte Owner, Capturing;
+        public byte Progress;
+        public bool Contested;
+    }
+
+    /// <summary>
+    /// The radar stations as the server has them (<see cref="RadarLine"/>, in board order) and the captures since the
+    /// last sync (<see cref="FieldNotice"/>, the station's index as the field). Sent reliably 4 times a second and on
+    /// every capture. About 4 bytes a station.
+    /// </summary>
+    public struct RadarSync : INetworkSerializable
+    {
+        public RadarLine[] Stations;
+        public FieldNotice[] Captures;
+
+        public void NetworkSerialize<T>(BufferSerializer<T> s) where T : IReaderWriter
+        {
+            byte count = (byte)Mathf.Min(Stations?.Length ?? 0, 255);
+            s.SerializeValue(ref count);
+            if (s.IsReader)
+                Stations = new RadarLine[count];
+            for (int i = 0; i < count; i++)
+            {
+                ref var r = ref Stations[i];
+                s.SerializeValue(ref r.Owner);
+                s.SerializeValue(ref r.Capturing);
+                s.SerializeValue(ref r.Progress);
+                s.SerializeValue(ref r.Contested);
+            }
+            count = (byte)Mathf.Min(Captures?.Length ?? 0, 255);
+            s.SerializeValue(ref count);
+            if (s.IsReader)
+                Captures = new FieldNotice[count];
+            for (int i = 0; i < count; i++)
+            {
+                ref var c = ref Captures[i];
+                s.SerializeValue(ref c.Field);
+                s.SerializeValue(ref c.Team);
+                s.SerializeValue(ref c.OldOwner);
+                byte pilots = (byte)Mathf.Min(c.Pilots?.Length ?? 0, 255);
+                s.SerializeValue(ref pilots);
+                if (s.IsReader)
+                    c.Pilots = new ulong[pilots];
+                for (int p = 0; p < pilots; p++)
+                    s.SerializeValue(ref c.Pilots[p]);
+            }
+        }
+    }
+
     /// <summary>One of the server's AA shells burst on a plane: which gun, which plane, and where in the plane's own space.</summary>
     public struct AirDefenseHit : INetworkSerializable
     {

@@ -293,6 +293,34 @@ namespace WingingIt.UI
         }
 
         /// <summary>
+        /// What a radar station changing hands says to a pilot on <paramref name="viewerTeam"/>: "YOU TOOK THE RADAR:
+        /// ENEMIES NEAR IT ON YOUR MAP", "WE TOOK THE RADAR: ...", "EAST TOOK THE RADAR: THEY SEE US NEAR IT".
+        /// </summary>
+        public static string RadarCallout(int team, int viewerTeam, bool youCaptured, string teamName, out Tone tone)
+        {
+            bool ours = team == viewerTeam;
+            tone = ours ? Tone.Good : Tone.Bad;
+            const string seen = "ENEMIES NEAR IT ON YOUR MAP";
+            return youCaptured ? $"YOU TOOK THE RADAR: {seen}" : ours ? $"WE TOOK THE RADAR: {seen}" : $"{teamName} TOOK THE RADAR: THEY SEE US NEAR IT";
+        }
+
+        /// <summary>
+        /// Flying in a radar station's capture zone: what's happening to it from where we are. "CONTESTED: ENEMY IN THE
+        /// ZONE", "TAKING THE RADAR 45%", "UNDOING EAST 30%", "RADAR HELD BY YOUR TEAM".
+        /// </summary>
+        public static string RadarZoneHint(int viewerTeam, int owner, int capturingTeam, float progress, bool contested, string capturingName)
+        {
+            if (contested)
+                return "CONTESTED: ENEMY IN THE ZONE";
+            int pct = Mathf.FloorToInt(Mathf.Clamp01(progress) * 100f);
+            if (capturingTeam >= 0 && capturingTeam != viewerTeam && progress > 0f)
+                return $"UNDOING {capturingName} {pct}%";
+            if (owner == viewerTeam)
+                return "RADAR HELD BY YOUR TEAM";
+            return $"TAKING THE RADAR {pct}%";
+        }
+
+        /// <summary>
         /// An owned field's control tower fell or came back: "CENTRAL TOWER DOWN: NO AA OR REPAIR" for the owner,
         /// "CENTRAL TOWER DOWN: FULL-SPEED CAPTURE" for everyone else. Null on a neutral field (its tower does nothing).
         /// </summary>

@@ -130,6 +130,7 @@ namespace WingingIt.Editor
                     B.Box("Mast Arm", root, new Vector3(6f, h, -6f), new Vector3(18f, 1.5f, 1.5f), _m.PlaneDark, true);
             }
             Light(root, region, top, Beacon(root, top, 7f));
+            root.gameObject.AddComponent<RadarStation>().Configure(root.name);
             return root;
         }
 

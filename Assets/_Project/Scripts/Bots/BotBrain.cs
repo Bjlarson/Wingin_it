@@ -220,6 +220,8 @@ namespace WingingIt.Bots
                 : null;
         /// <summary>Flying in to land on a field to capture it, or parked there capturing.</summary>
         public bool IsCapturing => _retreating && _capturing;
+        /// <summary>Out to take a radar station its team doesn't hold (the roster's radar slot), or circling in its zone.</summary>
+        public bool OnRadarDuty => _plane != null && _plane.IsAlive && RadarTarget() != null;
 
         /// <summary>Every active brain, for debug views and tests.</summary>
         public static readonly List<BotBrain> All = new();
@@ -403,7 +405,7 @@ namespace WingingIt.Bots
             {
                 if (_retreating)
                     FlyHome(now);
-                else if (!DoBannerDuty(now) && !DoDominationDuty(now))
+                else if (!DoBannerDuty(now) && !DoRadarDuty() && !DoDominationDuty(now))
                 {
                     if (IsEngaged && _plane.RamDamage)
                         Ram(now);
@@ -1230,6 +1232,62 @@ namespace WingingIt.Bots
                 _dutyPoint = point;
                 _dutyOrdered = true;
             }
+            return true;
+        }
+
+        // ------------------------------------------------------------------ Radar stations
+
+        /// <summary>
+        /// The radar station this bot is out to take: the nearest one its team doesn't hold (or is losing), for the bot
+        /// in the roster's radar slot (<see cref="RadarRules.BotDutySlot"/>); null for every other bot, or when all are held.
+        /// </summary>
+        RadarStation RadarTarget()
+        {
+            var world = RadarWorld.Active;
+            int team = _plane.Team;
+            if (world == null || team < 0 || _plane.RamDamage || RosterSlot != world.Rules.BotDutySlot)
+                return null;
+            RadarStation best = null;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < world.Stations.Count; i++)
+            {
+                var station = world.Stations[i];
+                var f = world.Board.Get(i);
+                bool losing = f.CapturingTeam >= 0 && f.CapturingTeam != team && f.Progress > 0f;
+                if (station == null || (f.Owner == team && !losing))
+                    continue;
+                float d = FlatDistance(station.Position, _plane.Position);
+                if (d < bestDistance)
+                    (best, bestDistance) = (station, d);
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Radar duty: circles low over the station, inside its capture zone, until the team holds it; fights only
+        /// enemies within <see cref="RadarRules.BotLeash"/> of it (the ones contesting it).
+        /// </summary>
+        bool DoRadarDuty()
+        {
+            var station = RadarTarget();
+            if (station == null)
+                return false;
+            var rules = RadarWorld.Active.Rules;
+            Vector3 center = station.Position;
+            if (Target != null && FlatDistance(Target.Position, center) < rules.BotLeash)
+            {
+                if (IsEngaged)
+                    return false;
+            }
+            else
+                Target = null;
+
+            State = BotState.Patrol;
+            _patrolOrdered = false;
+            // Over the mast (156 m) and well inside the zone, so a wide turn still counts.
+            Vector3 orbit = center + Vector3.up * rules.BotOrbitHeight;
+            if (_pilot.Maneuver != BotManeuver.Orbit || (_pilot.Destination - orbit).sqrMagnitude > 1f)
+                _pilot.Orbit(orbit, rules.BotOrbitRadius);
             return true;
         }
 

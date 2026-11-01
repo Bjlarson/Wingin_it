@@ -179,6 +179,10 @@ Tested: EditMode `DominationPlanTests` (11); PlayMode `DominationBotTests`: a fu
 
 **Not yet watched in a match** (only the test's log). Check: do capturers queue on final behind each other, is 4 / 3 the right split, and is cover at 250 m too high to stop a capturer landing.
 
+## Radar stations (built 2026-10-31)
+
+In Teams, the bot in roster slot 3 of each team (`RadarRules.BotDutySlot`) takes the radar: while its team doesn't hold a station (or is losing one), `BotBrain.DoRadarDuty` circles 200 m over the station's foot at 180 m radius, inside the capture zone and clear of the mast, and fights only enemies within 800 m of it. Once the team holds it, the bot patrols and fights as usual. A held station's reveal feeds every bot of the team through `PlaneAbility.IsRevealedTo`. Tested in `TeamsRadarTests` (the bot flies 1.8 km over and takes it). See [objectives](objectives.md#radar-stations-built-2026-10-31).
+
 ## Ram Royale (built 2026-10-25, prototype)
 
 With ram damage on (`PlaneController.RamDamage`, so only in Ram Royale) the brain swaps two behaviors and adds ability uses. Everything else (target picking, terrain, missiles that can't exist here) is unchanged.

@@ -72916,6 +72916,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1218542487}
   - component: {fileID: 1218542488}
+  - component: {fileID: 1218542489}
   m_Layer: 0
   m_Name: Summit Radar
   m_TagString: Untagged
@@ -72959,6 +72960,19 @@ MonoBehaviour:
   top: {fileID: 17654306}
   beacon: {fileID: 247688736}
   blinkRate: 0.75
+--- !u!114 &1218542489
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1218542486}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f1a1e04dc07488a4b8ede5576d0700fb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: WingingIt.Runtime::WingingIt.World.RadarStation
+  displayName: Summit Radar
 --- !u!1 &1220613492
 GameObject:
   m_ObjectHideFlags: 0

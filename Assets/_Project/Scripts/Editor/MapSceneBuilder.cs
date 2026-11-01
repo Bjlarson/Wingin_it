@@ -3,6 +3,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using WingingIt.Maps;
+using WingingIt.World;
 using B = WingingIt.Editor.FlightTestSceneBuilder;
 
 namespace WingingIt.Editor
@@ -92,6 +93,32 @@ namespace WingingIt.Editor
                 MapSkyBuilder.BuildClouds(world, sky, NatureModels.Load()).SetSiblingIndex(index);
                 EditorSceneManager.SaveScene(scene);
                 Debug.Log($"[Winging It] Rebuilt the clouds of {ScenePath(name)}");
+            }
+            if (!string.IsNullOrEmpty(open))
+                EditorSceneManager.OpenScene(open);
+        }
+
+        /// <summary>
+        /// Makes every map scene's Summit Radar landmark a <see cref="RadarStation"/> (Phase 8), as
+        /// <see cref="MapLandmarkBuilder.SummitRadar"/> now builds it, without rebuilding the maps.
+        /// </summary>
+        public static void AddRadarStations()
+        {
+            string open = SceneManager.GetActiveScene().path;
+            foreach (string name in System.Linq.Enumerable.Concat(GameMaps, TestMaps))
+            {
+                var scene = EditorSceneManager.OpenScene(ScenePath(name), OpenSceneMode.Single);
+                int added = 0;
+                foreach (var root in scene.GetRootGameObjects())
+                foreach (var landmark in root.GetComponentsInChildren<Landmark>(true))
+                    if (landmark.name == "Summit Radar" && !landmark.TryGetComponent<RadarStation>(out _))
+                    {
+                        landmark.gameObject.AddComponent<RadarStation>().Configure(landmark.name);
+                        added++;
+                    }
+                if (added > 0)
+                    EditorSceneManager.SaveScene(scene);
+                Debug.Log($"[Winging It] Radar stations added to {ScenePath(name)}: {added}");
             }
             if (!string.IsNullOrEmpty(open))
                 EditorSceneManager.OpenScene(open);

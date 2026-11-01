@@ -378,6 +378,7 @@ namespace WingingIt.UI
             DrawMinimap();
             DrawBanners(scale, width);
             DrawFields(scale, width);
+            DrawRadar(scale, width);
             DrawCallouts(width);
             if ((widgets & MatchWidgets.KillFeed) != 0)
                 DrawKillFeed(width);
@@ -974,8 +975,8 @@ namespace WingingIt.UI
 
         /// <summary>
         /// Top-left, north up (or turned to our heading, by setting): the level photo, the boundary, airfields (team
-        /// colours; home fields outlined), friendly planes, enemies on our Support's radar (every plane in Ram Royale),
-        /// and us (white, bigger).
+        /// colours; home fields outlined), radar stations, friendly planes, enemies on our radar (near our Support or a
+        /// station we hold; every plane in Ram Royale), and us (white, bigger).
         /// </summary>
         void DrawMinimap()
         {
@@ -1015,6 +1016,7 @@ namespace WingingIt.UI
 
             DrawBannerMapMarks(map, turn);
             DrawFieldMapMarks(map, turn);
+            DrawRadarMapMarks(map, turn);
             bool ramRoyale = RamRoyale; // a small arena with nowhere to hide: everyone shows
             foreach (var other in PlaneController.All)
             {
