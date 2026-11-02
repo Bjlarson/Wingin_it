@@ -123,6 +123,9 @@ namespace WingingIt.Match
         /// <summary>The radar stations' rules if this mode plays them (Teams), else null: the match then runs a <see cref="RadarWorld"/>.</summary>
         public virtual RadarRules RadarStations => null;
 
+        /// <summary>The supply drops' rules if this mode plays them (Teams), else null: the match then runs a <see cref="SupplyWorld"/>.</summary>
+        public virtual SupplyRules SupplyDrops => null;
+
         /// <summary>
         /// A team that has won before time is up (3 captures, every field held, last plane), <see cref="MatchScore.Draw"/>
         /// if it's over with nobody winning (the last planes went down together), or null to play on.
@@ -202,9 +205,12 @@ namespace WingingIt.Match
         public bool CaptureMiddleField = true;
         /// <summary>The radar stations can be taken (Phase 8 objective). Off for the Teams scoring inside other modes.</summary>
         public bool CaptureRadar = true;
+        /// <summary>Supply crates come down (Phase 8 objective). Off for the Teams scoring inside other modes.</summary>
+        public bool DropSupplies = true;
 
         DominationMode _fields;
         RadarRules _radar;
+        SupplyRules _supplies;
 
         public override MatchScore CreateScore(int teamCount) => new(teamCount, KillPoints, AssistPoints);
 
@@ -222,6 +228,9 @@ namespace WingingIt.Match
 
         /// <summary>The radar stations: taken by flying low over them, 100 to the team and 50 per pilot, vision while held.</summary>
         public override RadarRules RadarStations => !CaptureRadar ? null : _radar ??= new RadarRules();
+
+        /// <summary>The supply drops: a crate every 75 s, a full repair and rearm and 50 points to the plane that takes it.</summary>
+        public override SupplyRules SupplyDrops => !DropSupplies ? null : _supplies ??= new SupplyRules();
 
         public override void Tick(MatchScore score, float dt) => CaptureFields?.Tick(score, dt);
 
@@ -257,7 +266,7 @@ namespace WingingIt.Match
             new("SCORE", p => p.Points.ToString(), 1f, 80f, 10f),
         };
 
-        readonly TeamsMode _teams = new() { CaptureMiddleField = false, CaptureRadar = false };
+        readonly TeamsMode _teams = new() { CaptureMiddleField = false, CaptureRadar = false, DropSupplies = false };
 
         public int CapturePoints = 300;
         public int CapturesToWin = 3;
@@ -332,7 +341,7 @@ namespace WingingIt.Match
             new("SCORE", p => p.Points.ToString(), 1f, 80f, 10f),
         };
 
-        readonly TeamsMode _teams = new() { CaptureMiddleField = false, CaptureRadar = false };
+        readonly TeamsMode _teams = new() { CaptureMiddleField = false, CaptureRadar = false, DropSupplies = false };
         float _holdClock;
 
         public int CapturePoints = 100;

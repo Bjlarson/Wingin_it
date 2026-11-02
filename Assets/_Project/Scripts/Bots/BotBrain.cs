@@ -171,6 +171,7 @@ namespace WingingIt.Bots
         BotSkill _skill;
         float _engageAt, _lockedSince = -1f, _lastHitAt = -1f, _lastShotChance;
         bool _threatNoticed;
+        SupplyDrop _supplyRun; // the crate this bot set out for, kept until it's taken, gone or too low
 
         // Ram Royale: the plane lining up on us (and whether we noticed it), and seconds to the next contact each way.
         PlaneController _ramThreat;
@@ -405,7 +406,7 @@ namespace WingingIt.Bots
             {
                 if (_retreating)
                     FlyHome(now);
-                else if (!DoBannerDuty(now) && !DoRadarDuty() && !DoDominationDuty(now))
+                else if (!DoBannerDuty(now) && !DoRadarDuty() && !DoDominationDuty(now) && !DoSupplyRun())
                 {
                     if (IsEngaged && _plane.RamDamage)
                         Ram(now);
@@ -1232,6 +1233,86 @@ namespace WingingIt.Bots
                 _dutyPoint = point;
                 _dutyOrdered = true;
             }
+            return true;
+        }
+
+        // ------------------------------------------------------------------ Supply drops
+
+        /// <summary>
+        /// The supply crate this bot is out to take: the one it set out for while that's still out and high enough to fly
+        /// through, else one near enough to reach before it's down that this bot is the nearest free bot of its team to
+        /// (roster slots from <see cref="SupplyRules.BotFirstSlot"/>, not heading home, no teammate already on its way).
+        /// Null for every other bot.
+        /// </summary>
+        SupplyDrop SupplyTarget()
+        {
+            var world = SupplyWorld.Active;
+            if (world == null || world.Drops.Count == 0 || !FreeForSupplies(this))
+                return null;
+            var rules = world.Rules;
+            if (_supplyRun != null && world.Find(_supplyRun.Id) == _supplyRun && !_supplyRun.Landed
+                && _supplyRun.Position.y - _supplyRun.Ground.y >= rules.BotMinHeight)
+                return _supplyRun; // once out, see it through: turning and climbing to it cost time the start check didn't count
+            _supplyRun = null;
+            SupplyDrop best = null;
+            float bestDistance = float.MaxValue;
+            foreach (var drop in world.Drops)
+            {
+                float height = drop.Position.y - drop.Ground.y;
+                float d = Vector3.Distance(drop.Position, _plane.Position);
+                float flight = d / Mathf.Max(_plane.Speed, 50f);
+                float left = rules.FallSpeed > 0f ? (height - rules.BotMinHeight) / rules.FallSpeed : float.MaxValue;
+                if (drop.Landed || d > rules.BotReach || flight > left || d >= bestDistance)
+                    continue;
+                bool nearest = true;
+                foreach (var other in All)
+                    if (other != this && other._plane.Team == _plane.Team && FreeForSupplies(other)
+                        && (other._supplyRun == drop
+                            || other._supplyRun == null && Vector3.Distance(drop.Position, other._plane.Position) < d))
+                    {
+                        nearest = false; // a teammate is on its way, or nearer and not out for another crate
+                        break;
+                    }
+                if (nearest)
+                    (best, bestDistance) = (drop, d);
+            }
+            return best;
+        }
+
+        /// <summary>An enemy this close and ahead (m) takes a bot off its supply run for the shot.</summary>
+        const float SupplyShotRange = 300f;
+
+        static bool FreeForSupplies(BotBrain bot) =>
+            bot._plane.IsAlive && !bot._plane.IsGrounded && bot._plane.Team >= 0 && !bot._plane.RamDamage && !bot._retreating
+            && SupplyWorld.Active != null && bot.RosterSlot >= SupplyWorld.Active.Rules.BotFirstSlot;
+
+        /// <summary>Out to fly through a supply crate (<see cref="SupplyTarget"/>).</summary>
+        public bool OnSupplyRun => _plane != null && SupplyTarget() != null;
+
+        /// <summary>The crate this bot is out to take (<see cref="OnSupplyRun"/>), or null.</summary>
+        public SupplyDrop SupplyRunTarget => _plane != null ? SupplyTarget() : null;
+
+        /// <summary>
+        /// Supply run: straight through the crate, a little ahead of where it falls. Only an enemy it's fighting that's in
+        /// front within <see cref="SupplyShotRange"/> (a shot now) comes first: a chaser is left to the crate's repair.
+        /// </summary>
+        bool DoSupplyRun()
+        {
+            var drop = SupplyTarget();
+            _supplyRun = drop;
+            if (drop == null)
+                return false;
+            if (IsEngaged && Target != null)
+            {
+                Vector3 toTarget = Target.Position - _plane.Position;
+                if (toTarget.magnitude < SupplyShotRange && Vector3.Dot(toTarget.normalized, _plane.transform.forward) > 0.7f)
+                    return false; // a shot it has now; anything else would keep it in the furball all the way down
+            }
+            State = BotState.Patrol;
+            _patrolOrdered = false;
+            float eta = Vector3.Distance(drop.Position, _plane.Position) / Mathf.Max(_plane.Speed, 50f);
+            Vector3 aim = drop.Position + Vector3.down * Mathf.Min(SupplyWorld.Active.Rules.FallSpeed * eta, drop.Position.y - drop.Ground.y);
+            _pilot.FlyThrough(aim);
             return true;
         }
 

@@ -86,6 +86,7 @@ namespace WingingIt.Match
         BannerWorld _banners;
         DominationWorld _fields;
         RadarWorld _radar;
+        SupplyWorld _supplies;
         Airfield _spawnChoice; // the player's pick on the respawn screen; null = the usual (nearest friendly field)
         bool _dismissed;
         PlaneRespawner _respawner;
@@ -130,6 +131,8 @@ namespace WingingIt.Match
         public DominationWorld Fields => _fields;
         /// <summary>The radar stations in the level (Teams'); null in other modes and before the first frame of play.</summary>
         public RadarWorld Radar => _radar;
+        /// <summary>The supply drops (Teams'); null in other modes and before the first frame of play.</summary>
+        public SupplyWorld Supplies => _supplies;
         /// <summary>Teams in play: the level's (two), or one per pilot in a free-for-all mode.</summary>
         public int TeamCount => _mode != null && _mode.IsFreeForAll ? _mode.FreeForAllSize : roster != null ? roster.TeamCount : 2;
         public BotRoster Roster => roster;
@@ -514,6 +517,7 @@ namespace WingingIt.Match
             TickBanners(dt);
             TickFields(dt);
             TickRadar(dt);
+            TickSupplies(dt);
             if (_mode.Lives > 0)
                 RegisterPilots(); // a plane that joined late counts as still flying, so the last-plane check can't end it early
             if (_mode.EarlyWinner(_score) != null)
@@ -653,7 +657,17 @@ namespace WingingIt.Match
             _radar?.Tick(_score, dt);
         }
 
-        /// <summary>The level as built again: no banners out, every capture field and radar station neutral and dormant.</summary>
+        /// <summary>Supply drops (Teams'): crates on their schedule, taken by the first plane through them (made on first use).</summary>
+        void TickSupplies(float dt)
+        {
+            var rules = _mode.SupplyDrops;
+            if (rules == null)
+                return;
+            _supplies ??= SupplyWorld.Create(rules);
+            _supplies.Tick(_score, dt);
+        }
+
+        /// <summary>The level as built again: no banners out, every capture field and radar station neutral and dormant, no crates.</summary>
         void DropModeWorlds()
         {
             _banners?.Dispose();
@@ -662,6 +676,8 @@ namespace WingingIt.Match
             _fields = null;
             _radar?.Dispose();
             _radar = null;
+            _supplies?.Dispose();
+            _supplies = null;
             _spawnChoice = null;
         }
 

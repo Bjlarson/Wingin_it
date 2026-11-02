@@ -1,7 +1,7 @@
 # Objectives
 
 Status: Draft
-Last updated: 2026-10-31
+Last updated: 2026-11-01
 
 ## Summary
 
@@ -20,6 +20,21 @@ Objectives give players XP and team benefits without needing to win duels. They 
 - Spawn periodically around the map, announced to all players
 - Contents (proposed): ammo restock, a temporary buff, or a small heal, plus bonus XP
 - Creates hotspots where players converge to fight
+
+#### Supply drops (built 2026-11-01)
+
+Built in **Teams**, on every map, with no level setup: the spots are picked at runtime.
+
+- **Schedule:** the first crate comes down **45 s** into play, then one every **75 s**, at most **2** out at once (a drop due while two are out waits for one to go).
+- **Where:** a random spot inside 75% of the flight boundary's radius, at least **1.2 km** from both home fields and **900 m** from the last drop (when the map has room; otherwise the try furthest from the homes). The crate appears **300 m** over whatever is under the spot (terrain, a roof, or the sea) and comes down under a yellow-and-white parachute at **6 m/s** (50 s). Once down it lies by its collapsed canopy with smoke rising, and is gone **30 s** later if nobody takes it.
+- **Taking it:** the first plane to fly within **30 m** of the crate (the nearest, if several) takes it, falling or on the ground. No landing, no team restriction.
+- **Contents (decided for now):** a **full repair and rearm** in the air (every part, all HP and all ammo, as an airfield repair: `PlaneHealth.RestoreAll`) and **50** points to the pilot and its team. No temporary buff yet.
+- **HUD** (`FlightHUD.Supply.cs`, reads `SupplyWorld.Active`, so online too): a callout when a crate appears ("SUPPLY DROP: NORTH-EAST", from the middle of the map) and when one is taken ("SUPPLIES: REPAIRED AND REARMED" / "WE GOT THE SUPPLIES" / "EAST GOT THE SUPPLIES"); an amber crate mark with SUPPLIES · distance over each crate in view; a crate mark on the minimap, with a ring pulsing out while it's still coming down.
+- **Bots:** for each crate, the free bot nearest to it on each team (roster slot 4 and up, so not the Central or radar bots; not heading home) goes for it if it can get there before the crate is under 40 m and is within 3 km, flying straight through a point a little below it (`BotPilot.FlyThrough`). Once out it keeps on to that crate until it's taken, gone or under 40 m. Only an enemy in front within 300 m (a shot now) comes first.
+- **Online:** the server runs it and sends a `SupplySync` once a second and whenever a crate comes or goes (`[Net] supply:` log lines; the match box text lists the crates and, on the server, the bots on a run with their distance to the crate). Local test (6 a side, 230 s, server + 2 clients): 3 crates dropped and all 3 taken by bots (two West, one East), the same crates, takers and scoreboard on all three peers. The repaired plane's HP and ammo reach its owner in the snapshots; clients only move the crates down between syncs.
+- **Code:** `Match/SupplyRules` (schedule, fall, spots, who takes it, score), `Match/SupplyWorld` (the crates, ticked by `MatchManager` or `NetMatch`), `World/SupplyCrate` (the picture, from `Resources/SupplyCrate.prefab`, built by `SupplyCrateBuilder` from the pilot's parachute), `MatchMode.SupplyDrops` (Teams only; off for the Teams scoring inside Banner and Domination).
+- **Tests:** EditMode `SupplyRulesTests` (8); PlayMode `TeamsSupplyTests` (4: on schedule and clear of the homes, flying through repairs/rearms/scores, an untaken crate goes after landing, a free bot flies through one and sees the run through).
+- **To judge in a playtest:** whether a full repair is too strong (it saves a plane that would otherwise fly home to land), whether 30 m is too easy or too hard to hit at speed, and whether crates pull fights off the middle.
 
 ### Radar Stations
 
@@ -59,5 +74,5 @@ Built in **Teams**, on every map: the **Summit Radar** landmark (one per map, on
 ## Open Questions
 
 - [x] How do you capture something from the air? Low flyover, landing, or destroy-and-hold? **Airfields: landing** (decided in Phase 6.5). **Radar stations: low flyover** (built 2026-10-31)
-- [ ] Supply drop frequency and contents?
-- [ ] Do objectives exist in FFA, or only in team modes? So far only in Teams (Central, radar); the other modes have their own objective
+- [x] Supply drop frequency and contents? **Every 75 s (first at 45 s), at most 2 out; a full repair and rearm plus 50 points** (built 2026-11-01, to judge in a playtest)
+- [ ] Do objectives exist in FFA, or only in team modes? So far only in Teams (Central, radar, supply drops); the other modes have their own objective

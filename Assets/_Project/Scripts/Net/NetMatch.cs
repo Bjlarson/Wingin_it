@@ -142,6 +142,7 @@ namespace WingingIt.Net
             View.Tick(Time.deltaTime);
             if (!_serving)
             {
+                TickModeClient(Time.deltaTime);
                 UpdateSpectating();
                 return;
             }

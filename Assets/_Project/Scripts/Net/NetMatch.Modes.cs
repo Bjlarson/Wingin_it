@@ -65,7 +65,9 @@ namespace WingingIt.Net
                 UseFields(DominationWorld.Create(domination));
             if (_mode.RadarStations is { } radar)
                 UseRadar(RadarWorld.Create(radar));
-            if (_banners != null || _fields != null || _radar != null)
+            if (_mode.SupplyDrops is { } supplies)
+                UseSupplies(SupplyWorld.Create(supplies));
+            if (_banners != null || _fields != null || _radar != null || _supplies != null)
                 Debug.Log($"[Net] mode: {ModeText()}");
             _nextBanners = _nextFields = _nextRadar = 0f;
         }
@@ -103,6 +105,7 @@ namespace WingingIt.Net
             _bannerEvents.Clear();
             _fieldCaptures.Clear();
             _radarCaptures.Clear();
+            EndSupplies();
         }
 
         void TickModeWorld(float dt)
@@ -110,7 +113,11 @@ namespace WingingIt.Net
             _banners?.Tick(_score, dt);
             _fields?.Tick(_score, dt);
             _radar?.Tick(_score, dt);
+            _supplies?.Tick(_score, dt);
         }
+
+        /// <summary>A client's copy of the mode's world between syncs: the supply crates keep coming down.</summary>
+        void TickModeClient(float dt) => _supplies?.TickPictures(dt);
 
         void ServerCarrierDown(PlaneController plane) => _banners?.CarrierDown(plane);
 
@@ -179,6 +186,7 @@ namespace WingingIt.Net
                 Send(RadarMessage, RadarSyncNow());
                 _radarCaptures.Clear();
             }
+            SendSupplies();
         }
 
         static ulong IdOf(object pilot) =>
@@ -288,6 +296,11 @@ namespace WingingIt.Net
             {
                 reader.ReadNetworkSerializable(out RadarSync sync);
                 ApplyRadar(sync);
+            });
+            messages.RegisterNamedMessageHandler(SupplyMessage, (_, reader) =>
+            {
+                reader.ReadNetworkSerializable(out SupplySync sync);
+                ApplySupplies(sync);
             });
         }
 
@@ -527,6 +540,8 @@ namespace WingingIt.Net
             }
             if (_session != null && _session.GameMode.IsFreeForAll)
                 text.Append($"rams {Rams}, flying {View.Flying} of {View.Pilots.Count}{(_spectated != null ? $", watching {NetworkPlane.Of(_spectated)?.PilotName}" : "")}");
+            if (_supplies != null)
+                text.Append(text.Length > 0 ? "; " : "").Append(SupplyText());
             return text.ToString();
         }
     }

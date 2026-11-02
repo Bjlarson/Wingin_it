@@ -379,6 +379,7 @@ namespace WingingIt.UI
             DrawBanners(scale, width);
             DrawFields(scale, width);
             DrawRadar(scale, width);
+            DrawSupplies(scale, width);
             DrawCallouts(width);
             if ((widgets & MatchWidgets.KillFeed) != 0)
                 DrawKillFeed(width);
@@ -1017,6 +1018,7 @@ namespace WingingIt.UI
             DrawBannerMapMarks(map, turn);
             DrawFieldMapMarks(map, turn);
             DrawRadarMapMarks(map, turn);
+            DrawSupplyMapMarks(map, turn);
             bool ramRoyale = RamRoyale; // a small arena with nowhere to hide: everyone shows
             foreach (var other in PlaneController.All)
             {

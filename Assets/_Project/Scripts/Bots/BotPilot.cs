@@ -23,6 +23,8 @@ namespace WingingIt.Bots
         TakeOff,
         /// <summary>Fly into a plane (Ram Royale): at full speed, at the point where our path meets its path.</summary>
         Ram,
+        /// <summary>Straight at a point (including its altitude) and on through it, never orbiting: a supply crate.</summary>
+        FlyThrough,
     }
 
     /// <summary>
@@ -194,6 +196,14 @@ namespace WingingIt.Bots
             Target = target;
         }
 
+        /// <summary>Straight at <paramref name="point"/> (including its altitude), through it, with no arrival orbit.</summary>
+        public void FlyThrough(Vector3 point, float? speed = null)
+        {
+            if (Maneuver != BotManeuver.FlyThrough)
+                NewOrder(BotManeuver.FlyThrough, speed);
+            _destination = point;
+        }
+
         /// <summary>
         /// Ram <paramref name="target"/>: full speed at the collision point (where a straight line at our speed meets its
         /// path, see <see cref="BotSteering.CollisionPoint"/>), not the gun lead point. Falls back to Cruise if it dies.
@@ -354,6 +364,14 @@ namespace WingingIt.Bots
                     steer = _destination;
                     break;
                 }
+                case BotManeuver.FlyThrough:
+                    steer = _destination;
+                    if (Vector3.Distance(pos, _destination) <= ramTrackDistance)
+                    {
+                        sensitivity *= 1.5f; // fine tracking on the way in, as for a ram
+                        tracking = true;
+                    }
+                    break;
                 case BotManeuver.Orbit:
                     steer = BotSteering.OrbitPoint(pos, forward, _orbitCenter, orbitRadius, _orbitAltitude, _orbitClockwise);
                     break;

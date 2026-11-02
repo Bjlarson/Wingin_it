@@ -468,6 +468,58 @@ namespace WingingIt.Net
         }
     }
 
+    /// <summary>One supply crate the server has out: its id, where it lands, and how long it's been out (in tenths of a second).</summary>
+    public struct SupplyLine
+    {
+        public ushort Id;
+        public Vector3 Ground;
+        public ushort Age;
+    }
+
+    /// <summary>A supply crate taken: which, by which team, and the taker's network id (0 if it's not a networked plane).</summary>
+    public struct SupplyTake
+    {
+        public ushort Id;
+        public sbyte Team;
+        public ulong Pilot;
+    }
+
+    /// <summary>
+    /// The supply crates the server has out (<see cref="SupplyLine"/>) and the ones taken since the last sync
+    /// (<see cref="SupplyTake"/>). Sent reliably once a second and whenever a crate comes or goes. About 16 bytes a crate.
+    /// </summary>
+    public struct SupplySync : INetworkSerializable
+    {
+        public SupplyLine[] Drops;
+        public SupplyTake[] Takes;
+
+        public void NetworkSerialize<T>(BufferSerializer<T> s) where T : IReaderWriter
+        {
+            byte count = (byte)Mathf.Min(Drops?.Length ?? 0, 255);
+            s.SerializeValue(ref count);
+            if (s.IsReader)
+                Drops = new SupplyLine[count];
+            for (int i = 0; i < count; i++)
+            {
+                ref var d = ref Drops[i];
+                s.SerializeValue(ref d.Id);
+                s.SerializeValue(ref d.Ground);
+                s.SerializeValue(ref d.Age);
+            }
+            count = (byte)Mathf.Min(Takes?.Length ?? 0, 255);
+            s.SerializeValue(ref count);
+            if (s.IsReader)
+                Takes = new SupplyTake[count];
+            for (int i = 0; i < count; i++)
+            {
+                ref var t = ref Takes[i];
+                s.SerializeValue(ref t.Id);
+                s.SerializeValue(ref t.Team);
+                s.SerializeValue(ref t.Pilot);
+            }
+        }
+    }
+
     /// <summary>One of the server's AA shells burst on a plane: which gun, which plane, and where in the plane's own space.</summary>
     public struct AirDefenseHit : INetworkSerializable
     {

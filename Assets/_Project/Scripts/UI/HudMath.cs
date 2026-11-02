@@ -304,6 +304,31 @@ namespace WingingIt.UI
             return youCaptured ? $"YOU TOOK THE RADAR: {seen}" : ours ? $"WE TOOK THE RADAR: {seen}" : $"{teamName} TOOK THE RADAR: THEY SEE US NEAR IT";
         }
 
+        /// <summary>The eight-point compass word for a flat offset (x east, y north): "NORTH", "SOUTH-WEST".</summary>
+        public static string Compass(Vector2 offset)
+        {
+            if (offset.sqrMagnitude < 1f)
+                return "MID-MAP";
+            string[] points = { "NORTH", "NORTH-EAST", "EAST", "SOUTH-EAST", "SOUTH", "SOUTH-WEST", "WEST", "NORTH-WEST" };
+            float bearing = Mathf.Repeat(Mathf.Atan2(offset.x, offset.y) * Mathf.Rad2Deg, 360f);
+            return points[Mathf.RoundToInt(bearing / 45f) % 8];
+        }
+
+        /// <summary>A supply crate is coming down: "SUPPLY DROP: NORTH-EAST", and where from the middle of the map.</summary>
+        public static string SupplyDropCallout(Vector2 fromMiddle) =>
+            fromMiddle.sqrMagnitude < 250f * 250f ? "SUPPLY DROP: MID-MAP" : $"SUPPLY DROP: {Compass(fromMiddle)}";
+
+        /// <summary>
+        /// A supply crate was taken, said to a pilot on <paramref name="viewerTeam"/>: "SUPPLIES: REPAIRED AND REARMED"
+        /// (it was us), "WE GOT THE SUPPLIES", "EAST GOT THE SUPPLIES".
+        /// </summary>
+        public static string SupplyTakenCallout(int team, int viewerTeam, bool you, string teamName, out Tone tone)
+        {
+            bool ours = team == viewerTeam;
+            tone = ours ? Tone.Good : Tone.Bad;
+            return you ? "SUPPLIES: REPAIRED AND REARMED" : ours ? "WE GOT THE SUPPLIES" : $"{teamName} GOT THE SUPPLIES";
+        }
+
         /// <summary>
         /// Flying in a radar station's capture zone: what's happening to it from where we are. "CONTESTED: ENEMY IN THE
         /// ZONE", "TAKING THE RADAR 45%", "UNDOING EAST 30%", "RADAR HELD BY YOUR TEAM".
