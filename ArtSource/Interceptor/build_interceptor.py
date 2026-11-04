@@ -257,6 +257,7 @@ def build():
         build_edge("EdgeHorizontalStabilizer", [hstab_stub(-1), hstab_stub(1)]),
         build_edge("EdgeVerticalStabilizer", [vstab_stub()]),
     ])
+    model.skin_layout()
     model.export(FBX_PATH, BLEND_PATH)
 
 

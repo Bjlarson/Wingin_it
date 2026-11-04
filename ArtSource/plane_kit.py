@@ -113,6 +113,10 @@ COLORS = [
 ]
 FLAT = {"glint", "ember", "ink", "flame"}
 TEAM_KEYS = {"team", "trim"}  # the neutral ramps a material tint colours in Unity
+SKIN_KEYS = {"body"}  # the colours a skin repaints (Model.skin_layout, ArtSource/Skins)
+SKIN_SIZE = 512  # skin atlas pixels per side
+SKIN_MARGIN = 0.015  # between skin islands: room for the bake's dilation and a couple of mip levels
+SKIN_EDGE = 8  # pixels kept clear along the skin atlas's top and right edges
 CELL = 32  # pixels per cell
 CELLS = 16  # cells per side: 16 x 16, four colours per row, each taking 3 cells (light, base, shadow) and a spare
 
@@ -635,6 +639,43 @@ class Model:
 
     def mark(self, name, unity_pos):
         self.markers.append(marker(self.collection, name, unity_pos))
+
+    def skin_layout(self):
+        """
+        Re-unwraps the Decal UVs of every mesh together into one skin atlas for the class (ArtSource/Skins): only the
+        faces a skin repaints (SKIN_KEYS) get room; every other face is parked on the atlas's corner texel, which a
+        skin leaves clear, so it keeps its palette colour. The team zone is on its own material and has no skin room.
+        """
+        objs = [o for o in self.objects if "col" in o.data.attributes]
+        skin = {i for i, (n, _) in enumerate(COLORS) if n in SKIN_KEYS}
+        for o in bpy.context.selected_objects:
+            o.select_set(False)
+        for o in objs:
+            o.data.uv_layers.active = o.data.uv_layers["Decal"]
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.mode_set(mode="EDIT")
+        for o in objs:
+            bm = bmesh.from_edit_mesh(o.data)
+            col = bm.faces.layers.int["col"]
+            for f in bm.faces:
+                f.select_set(f[col] in skin)
+            bmesh.update_edit_mesh(o.data)
+        bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=SKIN_MARGIN)
+        bpy.ops.object.mode_set(mode="OBJECT")
+
+        park = (1.0 - 0.5 / SKIN_SIZE, 1.0 - 0.5 / SKIN_SIZE)
+        fit = 1.0 - SKIN_EDGE / SKIN_SIZE  # keeps the top and right edges (and the parked texel) clear
+        for o in objs:
+            mesh = o.data
+            uv = mesh.uv_layers["Decal"].data
+            cols = mesh.attributes["col"].data
+            for poly in mesh.polygons:
+                own = cols[poly.index].value in skin
+                for li in poly.loop_indices:
+                    uv[li].uv = (uv[li].uv[0] * fit, uv[li].uv[1] * fit) if own else park
+            mesh.uv_layers.active = mesh.uv_layers["Palette"]
+            o.select_set(False)
 
     def export(self, fbx_path, blend_path):
         tag = "[" + self.name.lower() + "]"

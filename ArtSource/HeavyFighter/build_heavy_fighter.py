@@ -294,6 +294,7 @@ def build():
     ])
     model.add_blur(build_wing_prop_disc(-1))
     model.add_blur(build_wing_prop_disc(1))
+    model.skin_layout()
     model.export(FBX_PATH, BLEND_PATH)
 
 
