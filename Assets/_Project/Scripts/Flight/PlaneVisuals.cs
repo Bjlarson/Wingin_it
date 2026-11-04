@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using UnityEngine;
 using WingingIt.Effects;
+using WingingIt.Profile;
 
 namespace WingingIt.Flight
 {
     /// <summary>
-    /// Presentation for the modular plane: the class's finished model (or the tinted placeholder boxes) and team colors,
+    /// Presentation for the modular plane: the class's finished model (or the tinted placeholder boxes), its skin and team colors,
     /// class scale, spinning propeller, control surfaces deflecting with the turn rates, landing gear folding,
     /// parts breaking off as tumbling, smoking debris, damage smoke and fire from the body state
     /// (and a dead engine), a cheap break-apart when the plane crashes (a ground blast, or a splash on the sea),
@@ -14,6 +15,8 @@ namespace WingingIt.Flight
     public class PlaneVisuals : MonoBehaviour
     {
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        static readonly int SkinMapId = Shader.PropertyToID("_SkinMap");
+        static readonly int SkinOnId = Shader.PropertyToID("_SkinOn");
 
         [SerializeField] PlaneController plane;
         [Tooltip("Parent of all visible parts; scaled per class.")]
@@ -46,6 +49,8 @@ namespace WingingIt.Flight
         [SerializeField] Transform[] wingHitboxes;
         [Tooltip("Team-zone material (wingtips, tail, roundel): tinted with the plane's team color.")]
         [SerializeField] Material teamMaterial;
+        [Tooltip("The class models' paint (Plane_Skin): copied per skin texture to lay the equipped skin over the palette.")]
+        [SerializeField] Material skinMaterial;
         [Tooltip("Team colors without a match (team 0, team 1).")]
         [SerializeField] Color[] fallbackTeamColors = { new(0.35f, 0.6f, 1f), new(1f, 0.38f, 0.32f) };
 
@@ -111,6 +116,8 @@ namespace WingingIt.Flight
         MaterialPropertyBlock _block;
         readonly List<Renderer> _hidden = new();
         readonly List<(Renderer renderer, int index)> _teamSlots = new();
+        readonly List<(Renderer renderer, int index, FlightStats stats)> _skinSlots = new();
+        string _skinId = PlayerProfile.DefaultSkinId;
         Vector3[] _muzzleDefaults, _railDefaults, _hitboxDefaults;
         Transform[] _extraPropellers, _radars;
         ControlSurface[] _surfaces;
@@ -170,6 +177,20 @@ namespace WingingIt.Flight
 
         /// <summary>The colour the team zones are painted (white until first tinted).</summary>
         public Color TeamColor => _teamTinted ? _teamColor : Color.white;
+
+        /// <summary>The skin this plane wears (an id from <see cref="SkinCatalog"/>; unknown ones draw as the default).</summary>
+        public string SkinId
+        {
+            get => _skinId;
+            set
+            {
+                value = string.IsNullOrEmpty(value) ? PlayerProfile.DefaultSkinId : value;
+                if (value == _skinId)
+                    return;
+                _skinId = value;
+                ApplySkin();
+            }
+        }
 
         /// <summary>The flown class's control surfaces (empty for the placeholder boxes).</summary>
         public IReadOnlyList<ControlSurface> ControlSurfaces => _surfaces ?? System.Array.Empty<ControlSurface>();
@@ -284,7 +305,11 @@ namespace WingingIt.Flight
         static readonly Dictionary<(Material source, Color color), Material> TeamMaterials = new();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetTeamMaterials() => TeamMaterials.Clear();
+        static void ResetTeamMaterials()
+        {
+            TeamMaterials.Clear();
+            SkinMaterials.Clear();
+        }
 
         /// <summary>
         /// <paramref name="source"/> tinted to <paramref name="color"/>, one copy per color shared by every plane and
@@ -348,6 +373,63 @@ namespace WingingIt.Flight
             Place(muzzles, ref _muzzleDefaults, muzzlePositions);
             Place(rails, ref _railDefaults, railPositions);
             Place(wingHitboxes, ref _hitboxDefaults, hitboxPositions);
+            ApplySkin();
+        }
+
+        /// <summary>
+        /// Paints every class model in <see cref="SkinId"/> (each with its class's texture), so a class change or a
+        /// respawn needs nothing more. Debris clones the renderers' materials, so broken-off parts and wrecks match.
+        /// </summary>
+        void ApplySkin()
+        {
+            if (skinMaterial == null || classModels == null)
+                return;
+            if (_skinSlots.Count == 0)
+                foreach (var model in classModels)
+                foreach (var piece in model.pieces)
+                {
+                    if (piece == null)
+                        continue;
+                    foreach (var r in piece.GetComponentsInChildren<Renderer>(true))
+                    {
+                        var mats = r.sharedMaterials;
+                        for (int i = 0; i < mats.Length; i++)
+                            if (mats[i] == skinMaterial)
+                                _skinSlots.Add((r, i, model.stats));
+                    }
+                }
+
+            var skin = SkinCatalog.Current.Resolve(_skinId);
+            foreach (var (r, index, stats) in _skinSlots)
+            {
+                if (r == null)
+                    continue;
+                var painted = SkinMaterial(skinMaterial, skin.TextureFor(stats));
+                var mats = r.sharedMaterials;
+                if (mats[index] == painted)
+                    continue;
+                mats[index] = painted;
+                r.sharedMaterials = mats;
+            }
+        }
+
+        static readonly Dictionary<(Material source, Texture2D skin), Material> SkinMaterials = new();
+
+        /// <summary>
+        /// <paramref name="source"/> wearing <paramref name="skin"/> (the source itself for none), one copy per texture
+        /// shared by every plane in that skin and class, like <see cref="TeamMaterial"/>, to stay in the SRP Batcher.
+        /// </summary>
+        public static Material SkinMaterial(Material source, Texture2D skin)
+        {
+            if (skin == null)
+                return source;
+            if (SkinMaterials.TryGetValue((source, skin), out var material) && material != null)
+                return material;
+            material = new Material(source) { name = $"{source.name} ({skin.name})", hideFlags = HideFlags.DontSave };
+            material.SetTexture(SkinMapId, skin);
+            material.SetFloat(SkinOnId, 1f);
+            SkinMaterials[(source, skin)] = material;
+            return material;
         }
 
         /// <summary>

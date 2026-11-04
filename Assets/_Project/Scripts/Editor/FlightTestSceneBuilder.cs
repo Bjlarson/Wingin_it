@@ -548,6 +548,8 @@ namespace WingingIt.Editor
             SetArray(visuals, "rails", mounts.Rails);
             SetArray(visuals, "wingHitboxes", mounts.WingHitboxes);
             SetField(visuals, "teamMaterial", materials.Team);
+            SetField(visuals, "skinMaterial", materials.Skin);
+            ClassModels.FillSkinTextures(name => AssetDatabase.LoadAssetAtPath<FlightStats>($"{StatsFolder}/{name}.asset"));
             var so = new SerializedObject(visuals);
             var prop = so.FindProperty("classModels");
             prop.arraySize = models.Count;

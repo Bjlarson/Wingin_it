@@ -4,6 +4,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using WingingIt.Flight;
+using WingingIt.Profile;
 
 namespace WingingIt.Tests
 {
@@ -180,6 +181,61 @@ namespace WingingIt.Tests
             yield return null;
             tint = renderer.sharedMaterials[index].GetVector(BaseColorId);
             Assert.Greater(tint.z, tint.x, "team 0 (blue) tint is blue");
+        }
+
+        static readonly int SkinMapId = Shader.PropertyToID("_SkinMap");
+        static readonly int SkinOnId = Shader.PropertyToID("_SkinOn");
+
+        /// <summary>The skin-shader materials on <paramref name="renderers"/>.</summary>
+        static Material[] SkinSlots(System.Collections.Generic.IEnumerable<Renderer> renderers) => renderers
+            .SelectMany(r => r.sharedMaterials).Where(m => m != null && m.shader.name == "Winging It/Plane Skin").ToArray();
+
+        [UnityTest]
+        public IEnumerator Skin_PaintsEachClassWithItsOwnTexture_AndUnknownIdsWearTheFactoryFinish()
+        {
+            var visuals = _plane.GetComponent<PlaneVisuals>();
+            var racer = SkinCatalog.Current.Find("racer");
+            Assert.IsNotNull(racer, "the shipped catalog has the Racer theme");
+            var factory = SkinSlots(Visible(model: true));
+            Assert.IsNotEmpty(factory, "the model's paint is on the skin shader");
+            Assert.That(factory.Select(m => m.GetFloat(SkinOnId)), Has.All.EqualTo(0f), "factory finish out of the box");
+
+            visuals.SkinId = "racer";
+            var painted = SkinSlots(Visible(model: true));
+            Assert.That(painted.Select(m => m.GetFloat(SkinOnId)), Has.All.EqualTo(1f));
+            Assert.That(painted.Select(m => m.GetTexture(SkinMapId)), Has.All.EqualTo(racer.TextureFor(Class("Fighter"))));
+            Assert.AreEqual(1, painted.Distinct().Count(), "one shared material per class and skin (SRP Batcher)");
+            Assert.That(Visible(model: true).SelectMany(r => r.sharedMaterials).Where(m => m != null && m.name == "Plane_Team"),
+                Is.Not.Empty, "team zones keep the team material");
+
+            _plane.SetStats(Class("Interceptor"));
+            yield return null;
+            Assert.That(SkinSlots(Visible(model: true)).Select(m => m.GetTexture(SkinMapId)),
+                Has.All.EqualTo(racer.TextureFor(Class("Interceptor"))), "a class change keeps the skin, in that class's texture");
+
+            visuals.SkinId = "no-such-skin";
+            Assert.That(SkinSlots(Visible(model: true)).Select(m => m.GetFloat(SkinOnId)), Has.All.EqualTo(0f), "unknown id: factory finish");
+            visuals.SkinId = PlayerProfile.DefaultSkinId;
+        }
+
+        [UnityTest]
+        public IEnumerator Skin_RidesOnDebris_AndThroughARespawn()
+        {
+            var visuals = _plane.GetComponent<PlaneVisuals>();
+            visuals.SkinId = "jungle";
+            var jungle = SkinCatalog.Current.Find("jungle").TextureFor(Class("Fighter"));
+            var health = _plane.GetComponent<PlaneHealth>();
+            var wing = health.GetPart(PlanePartType.WingRight);
+            health.ApplyDamage(wing, wing.MaxHealth, wing.transform.position);
+            yield return null;
+            var debris = Object.FindObjectsByType<PlaneDebris>(FindObjectsSortMode.None)
+                .SelectMany(d => d.GetComponentsInChildren<Renderer>()).Where(IsModel);
+            Assert.That(SkinSlots(debris).Select(m => m.GetTexture(SkinMapId)), Is.Not.Empty.And.All.EqualTo(jungle), "the wing falls in camo");
+
+            _plane.Respawn(new Vector3(0f, 600f, -1500f), Quaternion.identity);
+            yield return null;
+            Assert.That(SkinSlots(Visible(model: true)).Select(m => m.GetTexture(SkinMapId)), Has.All.EqualTo(jungle), "still in camo after respawn");
+            visuals.SkinId = PlayerProfile.DefaultSkinId;
         }
 
         /// <summary>Holds <paramref name="input"/> for half a second (the turn rates ease in).</summary>

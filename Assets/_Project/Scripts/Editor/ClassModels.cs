@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using WingingIt.Flight;
+using WingingIt.Profile;
 
 namespace WingingIt.Editor
 {
@@ -14,6 +15,8 @@ namespace WingingIt.Editor
     {
         internal const string ModelsFolder = FlightTestSceneBuilder.Root + "/Art/Models";
         internal const string PalettePath = FlightTestSceneBuilder.TexturesFolder + "/PlanePalette.png";
+        /// <summary>Where ArtSource/Skins/build_skins.py writes each theme: &lt;id&gt;/&lt;model&gt;.png.</summary>
+        internal const string SkinsFolder = FlightTestSceneBuilder.TexturesFolder + "/Skins";
 
         /// <summary>The classes with a finished model: FlightStats asset name, and the model's folder and file name.</summary>
         internal static readonly (string stats, string model)[] Models =
@@ -27,6 +30,8 @@ namespace WingingIt.Editor
         internal class PlaneMaterials
         {
             public readonly Material Paint, Team, Trim, Ink, PropBlur, Glow;
+            /// <summary>The class models' paint: Plane_Paint's palette on the skin shader (not a Blender material).</summary>
+            public readonly Material Skin;
 
             public PlaneMaterials()
             {
@@ -43,6 +48,7 @@ namespace WingingIt.Editor
                 Ink = FlightTestSceneBuilder.Materials.UnlitMat("Plane_Ink", new Color32(0x1E, 0x24, 0x33, 0xFF));
                 PropBlur = PropBlurMat("Plane_PropBlur", new Color32(0x2C, 0x32, 0x42, 0x38));
                 Glow = GlowMat("Weapon_Glow", palette);
+                Skin = SkinMat("Plane_Skin", palette);
             }
 
             public IEnumerable<Material> All => new[] { Paint, Team, Trim, Ink, PropBlur, Glow };
@@ -119,6 +125,9 @@ namespace WingingIt.Editor
                     surfaces.Add(Surface(source, child, piece.transform, kind));
             }
 
+            foreach (var piece in pieces)
+                PaintWithSkin(piece.GetComponent<MeshRenderer>(), materials);
+
             model = new PlaneVisuals.ClassModel
             {
                 stats = stats, pieces = pieces.ToArray(), propellers = propellers.ToArray(), radars = radars.ToArray(),
@@ -183,6 +192,65 @@ namespace WingingIt.Editor
                 positions[i] = marker.localPosition - points[i].parent.localPosition;
             }
             return positions;
+        }
+
+        /// <summary>Moves a piece's Plane_Paint faces onto Plane_Skin, so PlaneVisuals can lay the equipped skin over them.</summary>
+        static void PaintWithSkin(MeshRenderer r, PlaneMaterials materials)
+        {
+            var mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+                if (mats[i] == materials.Paint)
+                    mats[i] = materials.Skin;
+            r.sharedMaterials = mats;
+        }
+
+        /// <summary>
+        /// Points every catalog skin at its textures, one per class with a model, from <see cref="SkinsFolder"/>
+        /// (imported for the skin shader on the way). A class missing its texture keeps the factory finish.
+        /// </summary>
+        internal static void FillSkinTextures(System.Func<string, FlightStats> statsByName)
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<SkinCatalog>(FlightTestSceneBuilder.Root + "/Resources/SkinCatalog.asset");
+            if (catalog == null)
+                return;
+            foreach (var skin in catalog.Skins)
+            {
+                if (skin.id == PlayerProfile.DefaultSkinId)
+                    continue;
+                var textures = new List<SkinCatalog.ClassTexture>();
+                foreach (var (statsName, modelName) in Models)
+                {
+                    var stats = statsByName(statsName);
+                    var texture = SkinTexture($"{SkinsFolder}/{skin.id}/{modelName}.png");
+                    if (stats == null || texture == null)
+                    {
+                        Debug.LogWarning($"[Winging It] Skin '{skin.id}' has no texture for {modelName}; run ArtSource/Skins/build_skins.py.");
+                        continue;
+                    }
+                    textures.Add(new SkinCatalog.ClassTexture { stats = stats, texture = texture });
+                }
+                skin.textures = textures.ToArray();
+            }
+            EditorUtility.SetDirty(catalog);
+        }
+
+        /// <summary>
+        /// A skin texture: filtered and mipmapped (its shapes aren't flat swatches like the palette's), clamped, sRGB.
+        /// The generator dilates each island 3 px, so the first mips don't bleed the clear background in.
+        /// </summary>
+        static Texture2D SkinTexture(string path)
+        {
+            if (AssetImporter.GetAtPath(path) is not TextureImporter importer)
+                return null;
+            importer.textureType = TextureImporterType.Default;
+            importer.sRGBTexture = true;
+            importer.mipmapEnabled = true;
+            importer.filterMode = FilterMode.Bilinear;
+            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.alphaSource = TextureImporterAlphaSource.FromInput;
+            importer.textureCompression = TextureImporterCompression.CompressedHQ;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
         static GameObject Piece(GameObject source, string name, Transform parent, Vector3 localPos = default, bool castShadows = true)
@@ -266,6 +334,25 @@ namespace WingingIt.Editor
             mat.SetTexture("_BaseMap", palette);
             mat.SetColor("_BaseColor", Color.white);
             mat.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+            mat.enableInstancing = true;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        /// <summary>The palette on the skin shader, lit like Plane_Paint; PlaneVisuals copies it per skin texture.</summary>
+        static Material SkinMat(string name, Texture2D palette)
+        {
+            string path = $"{FlightTestSceneBuilder.MaterialsFolder}/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Winging It/Plane Skin"));
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.SetTexture("_BaseMap", palette);
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetFloat("_Smoothness", 0.1f);
+            mat.SetFloat("_SkinOn", 0f);
             mat.enableInstancing = true;
             EditorUtility.SetDirty(mat);
             return mat;

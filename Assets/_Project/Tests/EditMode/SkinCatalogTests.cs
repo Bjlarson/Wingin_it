@@ -130,5 +130,19 @@ namespace WingingIt.Tests
             Assert.AreSame(shipped, SkinCatalog.Current);
             Assert.IsEmpty(shipped.Validate(), string.Join("\n", shipped.Validate()));
         }
+
+        [Test]
+        public void EveryShippedTheme_PaintsAllFourClasses()
+        {
+            var shipped = Resources.Load<SkinCatalog>(SkinCatalog.ResourcePath);
+            Assert.That(shipped.Default.textures, Is.Null.Or.Empty, "the default is the factory finish");
+            foreach (var skin in shipped.Skins.Skip(1))
+            {
+                Assert.IsNotNull(skin.textures, skin.id);
+                var classes = skin.textures.Where(t => t.stats != null && t.texture != null).Select(t => t.stats.displayName).Distinct();
+                Assert.That(classes, Is.EquivalentTo(new[] { "Fighter", "Interceptor", "Heavy Fighter", "Support" }),
+                    $"'{skin.id}' has a texture per class (run ArtSource/Skins/build_skins.py, then rebuild the plane prefab)");
+            }
+        }
     }
 }

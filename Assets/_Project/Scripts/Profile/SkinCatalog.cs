@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using WingingIt.Flight;
 
 namespace WingingIt.Profile
 {
@@ -25,6 +26,27 @@ namespace WingingIt.Profile
             [Min(0)] public int price;
             [Tooltip("Shop thumbnail. May be empty until the skin's textures are made.")]
             public Texture2D preview;
+            [Tooltip("The theme painted for each class (ArtSource/Skins/build_skins.py). Filled by the plane prefab build.")]
+            public ClassTexture[] textures;
+
+            /// <summary>This skin's texture for <paramref name="stats"/>' class, or null (the factory finish).</summary>
+            public Texture2D TextureFor(FlightStats stats)
+            {
+                if (stats == null || textures == null)
+                    return null;
+                foreach (var t in textures)
+                    if (t.stats == stats)
+                        return t.texture;
+                return null;
+            }
+        }
+
+        /// <summary>One class's texture of a skin: laid over the palette on the model's second UV set.</summary>
+        [Serializable]
+        public struct ClassTexture
+        {
+            public FlightStats stats;
+            public Texture2D texture;
         }
 
         [Tooltip("Shop order. The default skin is always there, first, whether listed or not.")]

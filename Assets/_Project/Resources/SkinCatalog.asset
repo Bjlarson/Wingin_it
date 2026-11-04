@@ -17,3 +17,43 @@ MonoBehaviour:
     displayName: Factory
     price: 0
     preview: {fileID: 0}
+    textures: []
+  - id: racer
+    displayName: Racer
+    price: 300
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: 0b5733009ea36b3468bfbdd5bf55454a, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: 76631f5c0833b1b4785a12fdf885ab00, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: 9415fa3a041b3a24d91d8e0ff43c4512, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: d332c34692a9a0143bdbcd30fbfbbade, type: 3}
+  - id: jungle
+    displayName: Jungle
+    price: 300
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: 39dd98fbab1e2ee48a321c42f0c04731, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: ae58e4e0ef2e44d4fb933f3ffb66ef23, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: 35c44c4075de4374d86dddabcbdb5c2e, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: 3a136ca397b62b2409d8bdd9fb583b47, type: 3}
+  - id: checker
+    displayName: Checkerboard
+    price: 300
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: eb5af68a7e18d174ea333c1cb9492fbe, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: 4423b09c53c3c6d49879d1720207a273, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: 6a1e18f60df65ae4fb20b7d359cef2fc, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: 8abfde05f7432c142be7e223425e22fb, type: 3}
