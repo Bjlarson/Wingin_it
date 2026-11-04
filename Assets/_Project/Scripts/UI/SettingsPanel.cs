@@ -356,7 +356,7 @@ namespace WingingIt.UI
                         rows.Add(Toggle("DEVELOPER TOOLS", () => D.devTools, v => S.Set(s => s.devTools = v)));
                         // Playtest A/B: applies from each plane's next spawn; the dev panel shows the average time to kill.
                         rows.Add(Slider("COMBAT TEST: PLANE HP", () => D.combatHealth, v => S.Set(s => s.combatHealth = v),
-                            GameSettings.MinCombatHealth, 1f, 0.05f, v => $"{v * 100f:0}%"));
+                            GameSettings.MinCombatHealth, GameSettings.MaxCombatHealth, 0.05f, v => $"{v * 100f:0}%"));
                         rows.Add(Toggle("COMBAT TEST: BIG HITBOXES", () => D.combatBigHitboxes, v => S.Set(s => s.combatBigHitboxes = v)));
                     }
                     break;

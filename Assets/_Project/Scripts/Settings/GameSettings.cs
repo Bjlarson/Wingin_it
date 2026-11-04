@@ -212,8 +212,8 @@ namespace WingingIt.Settings
         public const float MinRenderScale = 0.5f, MaxRenderScale = 1f;
         public const float MinFov = 50f, MaxFov = 80f;
         public const float MinHudScale = 0.75f, MaxHudScale = 1.25f;
-        /// <summary>The lowest combat-test part HP: 10% of normal.</summary>
-        public const float MinCombatHealth = 0.1f;
+        /// <summary>The combat-test part HP range: 10-130% of normal (130% is about the HP from before the 75% cut, for the big-hitbox A/B).</summary>
+        public const float MinCombatHealth = 0.1f, MaxCombatHealth = 1.3f;
         public static readonly int[] DesktopFrameRates = { 30, 60, 120, 144, 0 };
         public static readonly int[] MobileFrameRates = { 30, 60, 90, 120 };
 
@@ -387,7 +387,7 @@ namespace WingingIt.Settings
             s.damageEffects = Mathf.Clamp01(s.damageEffects);
             if (!Enum.IsDefined(typeof(TeamColorMode), s.teamColors))
                 s.teamColors = TeamColorMode.Default;
-            s.combatHealth = Mathf.Clamp(s.combatHealth, MinCombatHealth, 1f);
+            s.combatHealth = Mathf.Clamp(s.combatHealth, MinCombatHealth, MaxCombatHealth);
             s.PilotLook = s.PilotLook.Clamped();
         }
 

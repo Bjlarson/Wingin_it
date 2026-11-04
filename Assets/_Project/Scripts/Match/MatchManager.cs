@@ -858,6 +858,33 @@ namespace WingingIt.Match
         }
 
         /// <summary>
+        /// The shop: parks <see cref="Classes"/>[<paramref name="classIndex"/>] in the hangar wearing
+        /// <paramref name="skinId"/>, owned or not. Only from the main menu; nothing is picked or bought.
+        /// <see cref="EndSkinPreview"/> puts the picked class and the equipped skin back.
+        /// </summary>
+        public void PreviewSkin(int classIndex, string skinId)
+        {
+            if (_dismissed || !_parked || IsLoadingMap || _clock.Phase != MatchPhase.Menu || player == null)
+                return;
+            var spot = HangarSpot;
+            if (spot != null && IsClass(classIndex) && player.Stats != classes[classIndex])
+            {
+                player.SetStats(classes[classIndex]);
+                player.SpawnOnGround(spot.position, spot.rotation);
+            }
+            if (player.TryGetComponent(out PlaneVisuals visuals))
+                visuals.SkinId = skinId;
+        }
+
+        /// <summary>Leaving the shop: the hangar shows the class picked last in the equipped skin again.</summary>
+        public void EndSkinPreview()
+        {
+            if (_parked && player != null && IsClass(s_classIndex) && player.Stats != classes[s_classIndex])
+                ParkInHangar();
+            ApplyEquippedSkin();
+        }
+
+        /// <summary>
         /// Picks <see cref="Classes"/>[<paramref name="index"/>] on the class select screen: the player spawns fresh over
         /// home in it, the bots join, and the countdown starts. In the main menu scene the picked map's scene loads first
         /// (behind the loading screen) and the mode's pieces spawn in it.

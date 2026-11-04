@@ -45,10 +45,12 @@ namespace WingingIt.UI
             Map,
             /// <summary>The PILOT screen: suit, helmet and canopy, previewed on the menu pilot.</summary>
             Pilot,
+            /// <summary>The SHOP screen: plane skins, previewed on the hangar plane.</summary>
+            Shop,
         }
 
-        // Main menu rows (keyboard / gamepad focus): PLAY, PILOT, then the gear and QUIT in the corner.
-        const int MainPlay = 0, MainPilot = 1, MainSettings = 2, MainQuit = 3;
+        // Main menu rows (keyboard / gamepad focus): PLAY, SHOP, PILOT, then the gear and QUIT in the corner.
+        const int MainPlay = 0, MainShop = 1, MainPilot = 2, MainSettings = 3, MainQuit = 4;
         // In-match menu rows.
         const int MenuResume = 0, MenuSettings = 1, MenuLeave = 2;
 
@@ -56,6 +58,7 @@ namespace WingingIt.UI
         readonly MenuNav _nav = new();
         SettingsPanel _settings;
         PilotPanel _pilot;
+        ShopPanel _shop;
         bool _settingsOpen;
         Front _front;
         int _focus;
@@ -83,6 +86,7 @@ namespace WingingIt.UI
             useGUILayout = false; // no GUILayout here: skips IMGUI's layout pass
             _settings = new SettingsPanel(_g, actions);
             _pilot = new PilotPanel(_g);
+            _shop = new ShopPanel(_g);
             _cards = GameModeInfo.MenuCards(Debug.isDebugBuild);
         }
 
@@ -145,9 +149,17 @@ namespace WingingIt.UI
                     ClosePilot();
                 return;
             }
+            if (_front == Front.Shop)
+            {
+                if (_shop.HandleInput(_nav, match.Classes.Count))
+                    CloseShop();
+                else
+                    match.PreviewSkin(_shop.ClassIndex, _shop.FocusedSkin);
+                return;
+            }
             if (_front == Front.Main)
             {
-                int rows = CanQuit ? 4 : 3;
+                int rows = CanQuit ? 5 : 4;
                 if (_nav.Up) _focus = MenuMath.Step(_focus, -1, rows);
                 if (_nav.Down) _focus = MenuMath.Step(_focus, 1, rows);
                 if (_nav.Confirm)
@@ -208,6 +220,9 @@ namespace WingingIt.UI
                     if (menuCamera != null)
                         menuCamera.PullBack();
                     break;
+                case MainShop:
+                    OpenShop();
+                    break;
                 case MainPilot:
                     OpenPilot();
                     break;
@@ -247,6 +262,20 @@ namespace WingingIt.UI
                 menuCamera.ShowPilot(false);
             if (MenuPilot.Current != null)
                 MenuPilot.Current.Showcase = false;
+        }
+
+        /// <summary>SHOP: the hangar plane wears the highlighted skin; the camera keeps circling it.</summary>
+        void OpenShop()
+        {
+            _front = Front.Shop;
+            _shop.Open(match.SelectedClass);
+        }
+
+        void CloseShop()
+        {
+            _front = Front.Main;
+            _focus = MainShop;
+            match.EndSkinPreview();
         }
 
         void SetOnline(bool online)
@@ -512,6 +541,8 @@ namespace WingingIt.UI
                         DrawMainMenu(width);
                     else if (_front == Front.Pilot)
                         DrawPilot(width);
+                    else if (_front == Front.Shop)
+                        DrawShop(width);
                     else if (_front == Front.Map)
                         DrawMaps(width);
                     else
@@ -604,13 +635,17 @@ namespace WingingIt.UI
             _g.Shadowed(new Rect(x, 300f, 700f, 90f), "WINGING IT", _g.Huge, 8f, TextAnchor.MiddleLeft, Color.white, 0.55f);
             _g.Shadowed(new Rect(x + 4f, 392f, 700f, 30f), "ARCADE DOGFIGHTS", _g.Hint, 6f, TextAnchor.MiddleLeft, Alpha(White, 0.8f));
 
-            var panel = new Rect(x, 460f, 420f, 2f * 56f + 40f);
+            var panel = new Rect(x, 460f, 420f, 3f * 56f + 40f);
             _g.Panel(panel, OpenGlow());
             var play = new Rect(panel.x, panel.y + 20f, panel.width, 56f);
             HoverFocus(play, MainPlay, ref _focus);
             if (_g.Button(play, "PLAY", _nav.Glyph("ENTER", "A"), _focus == MainPlay, false, false))
                 ActivateMain(MainPlay);
-            var pilot = new Rect(panel.x, play.yMax, panel.width, 56f);
+            var shop = new Rect(panel.x, play.yMax, panel.width, 56f);
+            HoverFocus(shop, MainShop, ref _focus);
+            if (_g.Button(shop, "SHOP", null, _focus == MainShop, false, true))
+                ActivateMain(MainShop);
+            var pilot = new Rect(panel.x, shop.yMax, panel.width, 56f);
             HoverFocus(pilot, MainPilot, ref _focus);
             if (_g.Button(pilot, "PILOT", null, _focus == MainPilot, false, true))
                 ActivateMain(MainPilot);
@@ -631,6 +666,8 @@ namespace WingingIt.UI
                 if (GUI.Button(quit, GUIContent.none, GUIStyle.none))
                     ActivateMain(MainQuit);
             }
+            _g.Shadowed(new Rect(width - 436f, 36f, 400f, 36f), $"{Profile.PlayerProfile.Current.Coins:#,0} COINS", _g.Item, 3f,
+                TextAnchor.MiddleRight, Alpha(White, 0.85f), 0.9f);
             _g.Shadowed(new Rect(28f, _height - 52f, 400f, 28f), $"V{Application.version}", _g.Hint, 2f, TextAnchor.MiddleLeft, Alpha(White, 0.5f));
             HintStrip(width, "ARROWS  MOVE    ENTER  SELECT", "D-PAD  MOVE    A  SELECT");
         }
@@ -641,6 +678,12 @@ namespace WingingIt.UI
             var visuals = player != null ? player.GetComponent<PlaneVisuals>() : null;
             if (_pilot.Draw(width, _height, _nav, OpenGlow(), visuals != null ? visuals.TeamColor : Color.white))
                 ClosePilot();
+        }
+
+        void DrawShop(float width)
+        {
+            if (_shop.Draw(width, _height, _nav, OpenGlow(), match.Classes))
+                CloseShop();
         }
 
         /// <summary>A small round glass button holding an icon. True when clicked.</summary>

@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b8d92194677f3e4ea10bf5aa584893e, type: 3}
   m_Name: Support
   m_EditorClassIdentifier: WingingIt.Runtime::WingingIt.Flight.PlaneDurability
-  body: 110
-  wing: 45
-  horizontalStabilizer: 30
-  verticalStabilizer: 30
-  engine: 55
+  body: 82.5
+  wing: 33.75
+  horizontalStabilizer: 22.5
+  verticalStabilizer: 22.5
+  engine: 41.25

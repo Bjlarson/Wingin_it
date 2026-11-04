@@ -34,14 +34,27 @@ namespace WingingIt.Editor
             Build(BuildTarget.StandaloneLinux64, Path.Combine(outputDir, ProductName + "Server.x86_64"), server: true);
         }
 
+        /// <summary>Builds for whichever of Windows / Android the Editor is on, then switches to the other (build it next call).</summary>
         public static void BuildAll()
         {
-            BuildWindows();
-            BuildAndroid();
+            bool android = EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android;
+            if (android) BuildAndroid(); else BuildWindows();
+            if (android) BuildWindows(); else BuildAndroid();
         }
 
         static void Build(BuildTarget target, string locationPathName, bool server = false)
         {
+            // URP picks the shader variants to keep from the quality levels of the Editor's active platform, not the
+            // build's: an Android build made from a Windows-set Editor strips every Lit/Unlit/Terrain variant the
+            // phone's Mobile_RPAsset needs, and the device draws only the custom shaders (sky, tree billboards).
+            // So switch first and build on the next call, once the switch has settled.
+            if (EditorUserBuildSettings.activeBuildTarget != target)
+            {
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildPipeline.GetBuildTargetGroup(target), target);
+                Debug.LogWarning($"[PlayerBuilder] {target}: switched the Editor to {target}; nothing built. " +
+                                 "Run the build again now that shaders strip for this platform.");
+                return;
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(locationPathName));
 
             var scenes = new List<string>();

@@ -6,6 +6,7 @@ using UnityEngine.TestTools;
 using WingingIt.Flight;
 using WingingIt.Maps;
 using WingingIt.Match;
+using WingingIt.Profile;
 using WingingIt.Settings;
 using WingingIt.World;
 
@@ -173,6 +174,29 @@ namespace WingingIt.Tests
                 Assert.IsFalse(Physics.Linecast(from, eye, out var hit),
                     $"the view {up} m up the pilot is blocked by {(hit.collider != null ? hit.collider.name : "")} (camera at {eye})");
             }
+        }
+
+        [UnityTest]
+        public IEnumerator TheShopPreviewsSkinsOnTheHangarPlane_ThenPutsItBack()
+        {
+            var visuals = _player.GetComponent<PlaneVisuals>();
+            Assert.IsNotNull(visuals);
+            int picked = _match.SelectedClass;
+            int other = (picked + 1) % _match.Classes.Count;
+            string equipped = PlayerProfile.Current.EquippedSkin;
+
+            _match.PreviewSkin(other, "racer");
+            yield return null;
+            Assert.AreSame(_match.Classes[other], _player.Stats, "the shop's class waits in the hangar");
+            Assert.AreEqual("racer", visuals.SkinId, "wearing the highlighted skin, owned or not");
+            Assert.Less(Vector3.Distance(_player.Position, _match.HangarSpot.position), 3f, "still parked in the hangar");
+            Assert.AreEqual(equipped, PlayerProfile.Current.EquippedSkin, "a preview equips nothing");
+
+            _match.EndSkinPreview();
+            yield return null;
+            Assert.AreSame(_match.Classes[picked], _player.Stats, "the class picked last is back");
+            Assert.AreEqual(equipped, visuals.SkinId, "in the equipped skin");
+            Assert.AreEqual(picked, _match.SelectedClass);
         }
 
         [UnityTest]

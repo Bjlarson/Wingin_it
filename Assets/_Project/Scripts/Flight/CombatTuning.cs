@@ -4,7 +4,7 @@ namespace WingingIt.Flight
 {
     /// <summary>
     /// Playtest A/B for "too hard to shoot people" (Design/feedback/playtest-2026-10-27.md, D): every plane's part HP
-    /// scaled down (10-100%), and gun bullets that hit a plane from further off (a bigger hitbox for shooting only: the colliders,
+    /// scaled (10-130%), and gun bullets that hit a plane from further off (a bigger hitbox for shooting only: the colliders,
     /// visuals and ground collisions are untouched). Set from the Combat test setting; logs each kill's time-to-kill
     /// (first hit this life to death) so the variants can be compared.
     /// </summary>
@@ -19,8 +19,8 @@ namespace WingingIt.Flight
         public static float HitboxPad { get; set; }
 
         /// <summary>The variant in force, for the log: "BASE", "HP 60%", "BIG HITBOX" or both.</summary>
-        public static string Label => HealthScale < 1f && HitboxPad > 0f ? $"HP {HealthScale * 100f:0}% + BIG HITBOX"
-            : HealthScale < 1f ? $"HP {HealthScale * 100f:0}%" : HitboxPad > 0f ? "BIG HITBOX" : "BASE";
+        public static string Label => HealthScale != 1f && HitboxPad > 0f ? $"HP {HealthScale * 100f:0}% + BIG HITBOX"
+            : HealthScale != 1f ? $"HP {HealthScale * 100f:0}%" : HitboxPad > 0f ? "BIG HITBOX" : "BASE";
 
         public static int Kills { get; private set; }
         public static float AverageTimeToKill => Kills > 0 ? s_totalTimeToKill / Kills : 0f;

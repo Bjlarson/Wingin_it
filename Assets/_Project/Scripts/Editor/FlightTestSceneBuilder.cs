@@ -114,7 +114,7 @@ namespace WingingIt.Editor
                     s.pitchRate = 85f; s.rollRate = 190f; s.yawRate = 35f; s.bankTurnRate = 50f; s.responsiveness = 6f;
                     s.grip = 4f; s.stallSpeed = 32f;
                     s.boostMultiplier = 1.5f; s.boostAcceleration = 45f; s.boostDuration = 3f; s.boostRechargeTime = 6f;
-                }, (body: 100f, wing: 45f, hStab: 30f, vStab: 30f, engine: 50f)),
+                }, (body: 75f, wing: 33.75f, hStab: 22.5f, vStab: 22.5f, engine: 37.5f)),
                 StatsAsset("Interceptor", s =>
                 {
                     s.bodyColor = new Color(0.90f, 0.32f, 0.25f);
@@ -123,7 +123,7 @@ namespace WingingIt.Editor
                     s.pitchRate = 70f; s.rollRate = 230f; s.yawRate = 30f; s.bankTurnRate = 42f; s.responsiveness = 7f;
                     s.grip = 3.2f; s.stallSpeed = 40f;
                     s.boostMultiplier = 1.6f; s.boostAcceleration = 60f; s.boostDuration = 3.5f; s.boostRechargeTime = 7f;
-                }, (body: 75f, wing: 34f, hStab: 22f, vStab: 22f, engine: 38f)),
+                }, (body: 56.25f, wing: 25.5f, hStab: 16.5f, vStab: 16.5f, engine: 28.5f)),
                 StatsAsset("Heavy Fighter", s =>
                 {
                     s.bodyColor = new Color(0.47f, 0.56f, 0.32f);
@@ -132,7 +132,7 @@ namespace WingingIt.Editor
                     s.pitchRate = 55f; s.rollRate = 110f; s.yawRate = 25f; s.bankTurnRate = 36f; s.responsiveness = 3.5f;
                     s.autoLevelRoll = 1.8f; s.gravityInfluence = 18f; s.grip = 3f; s.stallSpeed = 28f;
                     s.boostMultiplier = 1.35f; s.boostAcceleration = 30f; s.boostDuration = 2.5f; s.boostRechargeTime = 7f;
-                }, (body: 160f, wing: 70f, hStab: 45f, vStab: 45f, engine: 80f)),
+                }, (body: 120f, wing: 52.5f, hStab: 33.75f, vStab: 33.75f, engine: 60f)),
                 StatsAsset("Support", s =>
                 {
                     s.bodyColor = new Color(0.95f, 0.80f, 0.30f);
@@ -141,7 +141,7 @@ namespace WingingIt.Editor
                     s.pitchRate = 78f; s.rollRate = 170f; s.yawRate = 35f; s.bankTurnRate = 48f; s.responsiveness = 5.5f;
                     s.grip = 4f; s.stallSpeed = 30f;
                     s.boostMultiplier = 1.4f; s.boostAcceleration = 40f; s.boostDuration = 3f; s.boostRechargeTime = 6f;
-                }, (body: 110f, wing: 45f, hStab: 30f, vStab: 30f, engine: 55f)),
+                }, (body: 82.5f, wing: 33.75f, hStab: 22.5f, vStab: 22.5f, engine: 41.25f)),
             };
 
             // Per-class loadouts (aircraft-classes.md), enforced on every build.

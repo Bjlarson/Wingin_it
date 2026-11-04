@@ -89,7 +89,7 @@ namespace WingingIt.Settings
         public static void ApplyCombatTest(float health, bool bigHitboxes)
         {
             bool dev = Debug.isDebugBuild;
-            float scale = dev ? Mathf.Clamp(health, GameSettings.MinCombatHealth, 1f) : 1f;
+            float scale = dev ? Mathf.Clamp(health, GameSettings.MinCombatHealth, GameSettings.MaxCombatHealth) : 1f;
             float pad = dev && bigHitboxes ? CombatTuning.BigHitboxPad : 0f;
             if (scale != CombatTuning.HealthScale || pad != CombatTuning.HitboxPad)
                 CombatTuning.ResetStats(); // a new variant starts its own time-to-kill average
