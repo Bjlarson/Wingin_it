@@ -148,7 +148,12 @@ namespace WingingIt.Net
             };
             var text = new StringBuilder(phase).Append('\n');
             if (view.Phase == MatchPhase.Ended)
-                return text.Append(match.ScoreboardText("\n")).ToString();
+            {
+                text.Append(match.ScoreboardText("\n"));
+                if (match.Payout is { } payout)
+                    text.Append("\n+").Append(payout.Total).Append(" COINS");
+                return text.ToString();
+            }
             if (!view.FreeForAll)
                 for (int t = 0; t < view.TeamCount; t++)
                     text.Append(t == 0 ? "" : "   ").Append(NetMatchView.TeamName(t)).Append(' ').Append(view.TeamScore(t));

@@ -1443,7 +1443,8 @@ namespace WingingIt.UI
                 match.PlayAgain();
             if (_g.Button(menu, "MAIN MENU", _nav.Glyph("ESC", "B"), _focus == 1, false, false, TextAnchor.MiddleCenter))
                 match.ReturnToMainMenu();
-            _g.Foot(panel, match.Mode.WinRule, "");
+            var payout = match.Payout;
+            _g.Foot(panel, match.Mode.WinRule, payout is { } p ? $"+{p.Total} COINS" : "");
         }
 
         /// <summary>

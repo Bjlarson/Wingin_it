@@ -29,6 +29,8 @@ Last updated: 2026-10-13
 
 **Proposed formula:** `coins = base + floor(score × rate) (+ win bonus)`. Show the breakdown on the post-match screen.
 
+**Built (Phase 9a, 2026-11-03):** `coins = base + floor(score / pointsPerCoin) (+ win bonus)` with provisional rates in `Resources/CoinRates.asset`: base 50, 10 points per coin, win bonus 50 (none for a draw). Paid once at the match end; leaving early pays nothing. Online the client still pays itself from the server's scoreboard into its local save; the server-side grant comes with the cloud save.
+
 ### Spending: Prize Machine
 
 - Fixed price per spin (TBD, e.g. 100 coins).

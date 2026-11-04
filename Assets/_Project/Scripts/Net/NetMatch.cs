@@ -6,6 +6,7 @@ using UnityEngine;
 using WingingIt.Bots;
 using WingingIt.Flight;
 using WingingIt.Match;
+using WingingIt.Profile;
 using WingingIt.World;
 
 namespace WingingIt.Net
@@ -79,6 +80,10 @@ namespace WingingIt.Net
         public int BotCount => _bots.Count;
         /// <summary>Rams seen this round (the server's, shown on every peer), for the test logs.</summary>
         public int Rams { get; private set; }
+        /// <summary>The coins this round paid this peer's pilot once it ended (see <see cref="CoinRates"/>); null before then.</summary>
+        public CoinPayout? Payout { get; private set; }
+
+        bool _sawPlay; // this round's play was seen here, so its end pays (joining at the scoreboard doesn't)
 
         void Awake()
         {
@@ -438,9 +443,39 @@ namespace WingingIt.Net
                 EndModeWorld(); // a new round: the client's copy of the banners and fields goes back as built too
             if (View.Phase == MatchPhase.Countdown)
                 Rams = 0;
+            if (View.Phase != MatchPhase.Ended)
+                Payout = null;
+            if (View.Phase == MatchPhase.Playing)
+                _sawPlay = true;
             Debug.Log($"[Net] match: {View.Summary()}");
             if (View.Phase == MatchPhase.Ended)
+            {
                 Debug.Log($"[Net] scoreboard: {ScoreboardText(" | ")}");
+                PayLocalPilot();
+            }
+        }
+
+        /// <summary>
+        /// The round is over: this peer's own pilot (not a dedicated server's, not a bot) is paid from the scoreboard the
+        /// server sent. Into the local save for now; Phase 9's cloud save moves the payout to the server.
+        /// </summary>
+        void PayLocalPilot()
+        {
+            if (!_sawPlay)
+                return;
+            _sawPlay = false;
+            foreach (var plane in NetworkPlane.All)
+            {
+                if (!plane.IsOwner || plane.IsBot)
+                    continue;
+                foreach (var line in View.Pilots)
+                    if (line.Id == plane.NetworkObjectId)
+                    {
+                        Payout = CoinRates.Current.Pay(PlayerProfile.Current, line.Points,
+                            View.Winner != MatchScore.Draw && View.Winner == line.Team);
+                        return;
+                    }
+            }
         }
 
         void ShowKill(in KillNotice kill) => Debug.Log($"[Net] kill: {View.AddKill(kill)}");

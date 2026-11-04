@@ -103,6 +103,9 @@ namespace WingingIt.Match
 
         public event Action<MatchPhase> PhaseChanged;
 
+        /// <summary>The coins this match paid the player once it ended (see <see cref="CoinRates"/>); null before then.</summary>
+        public CoinPayout? Payout { get; private set; }
+
         /// <summary>The match is decided and a spectating player is watching the winner before the scoreboard.</summary>
         public bool Finishing => _finishHold >= 0f;
 
@@ -1130,7 +1133,10 @@ namespace WingingIt.Match
             if (playing)
                 RegisterPilots();
             if (_clock.Phase == MatchPhase.Ended)
+            {
                 RegisterPilots(); // anyone who joined late and never died still gets a line
+                PayPlayer();
+            }
             PhaseChanged?.Invoke(_clock.Phase);
         }
 
@@ -1154,6 +1160,17 @@ namespace WingingIt.Match
             foreach (var go in controlObjects)
                 if (go != null)
                     go.SetActive(on);
+        }
+
+        /// <summary>The match is over: the player's coins, once (leaving early pays nothing).</summary>
+        void PayPlayer()
+        {
+            if (Payout != null || player == null)
+                return;
+            var line = _score.Get(player);
+            int winner = Winner;
+            Payout = CoinRates.Current.Pay(PlayerProfile.Current, line != null ? line.Points : 0,
+                winner != MatchScore.Draw && winner == PlayerTeam);
         }
 
         PilotRef Ref(PlaneController plane) => new(plane, PilotName(plane), plane.Team);

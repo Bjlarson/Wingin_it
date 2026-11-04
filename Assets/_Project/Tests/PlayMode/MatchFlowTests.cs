@@ -8,6 +8,7 @@ using WingingIt.Flight;
 using WingingIt.Input;
 using WingingIt.Maps;
 using WingingIt.Match;
+using WingingIt.Profile;
 using WingingIt.Settings;
 using WingingIt.UI;
 using WingingIt.World;
@@ -309,6 +310,32 @@ namespace WingingIt.Tests
             var east = PlaneController.All.First(p => p.Team == 1);
             east.GetComponent<PlaneHealth>().ApplyDamage(PlanePartType.Body, 10000f, east.Position, _player);
             Assert.AreEqual(0, _match.Score.TeamScore(0));
+        }
+
+        [UnityTest]
+        public IEnumerator TheMatchEnd_PaysThePlayerOnce_BasePlusScorePlusWin()
+        {
+            var profile = new PlayerProfile(null);
+            PlayerProfile.UseForTests(profile);
+            CoinRates.Current = CoinRates.Create(50, 10, 40);
+            try
+            {
+                yield return StartPlaying();
+                Assert.IsNull(_match.Payout, "nothing paid in play");
+                Assert.IsTrue(_match.AwardObjective(_player.Team, 130, "Supply drop", _player));
+                _match.EndMatch();
+                Assert.AreEqual(MatchPhase.Ended, _match.Phase);
+                Assert.AreEqual(new CoinPayout(50, 13, 40), _match.Payout);
+                Assert.AreEqual(103, profile.Coins);
+
+                _match.EndMatch(); // already over: no second payout
+                Assert.AreEqual(103, profile.Coins);
+            }
+            finally
+            {
+                CoinRates.Current = null;
+                PlayerProfile.UseForTests(new PlayerProfile(null));
+            }
         }
 
         [UnityTest]
