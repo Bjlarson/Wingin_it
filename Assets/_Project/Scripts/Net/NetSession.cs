@@ -12,6 +12,7 @@ using WingingIt.Flight;
 using WingingIt.Input;
 using WingingIt.Maps;
 using WingingIt.Match;
+using WingingIt.Profile;
 using WingingIt.UI;
 using WingingIt.World;
 
@@ -217,7 +218,7 @@ namespace WingingIt.Net
             Debug.Log($"[Net] {Status}");
             StartLanDiscovery();
             if (host)
-                SpawnPlane(_net.LocalClientId, NetLaunch.Current.ClassIndex);
+                SpawnPlane(_net.LocalClientId, NetLaunch.Current.ClassIndex, NetLaunch.EquippedSkin);
         }
 
         IEnumerator LoadMap(string map)
@@ -336,11 +337,15 @@ namespace WingingIt.Net
             int classIndex = -1;
             if (reader.TryBeginRead(sizeof(int)))
                 reader.ReadValue(out classIndex);
-            SpawnPlane(client, classIndex);
+            var skinId = new FixedString64Bytes();
+            if (reader.Position < reader.Length) // older clients send the class only
+                reader.ReadValueSafe(out skinId);
+            SpawnPlane(client, classIndex, skinId.ToString());
         }
 
         /// <param name="classIndex">The class the client asked for; out of range, it takes turns by client.</param>
-        void SpawnPlane(ulong client, int classIndex = -1)
+        /// <param name="skinId">The skin the client has equipped (empty: the default).</param>
+        void SpawnPlane(ulong client, int classIndex = -1, string skinId = null)
         {
             int index = (int)client;
             int team = _match != null ? _match.TeamForNewPilot() : index % TeamCount;
@@ -349,9 +354,11 @@ namespace WingingIt.Net
             int spawnIndex = _mode.IsFreeForAll ? team : index; // a free-for-all's ring has a slot per team
             Pose pose = SpawnPose(team, spawnIndex);
             var go = Instantiate(netPlanePrefab, pose.position, pose.rotation);
-            go.GetComponent<NetworkPlane>().Configure(classIndex, team, $"Player {client}", bot: false, spawnIndex: spawnIndex);
+            go.GetComponent<NetworkPlane>().Configure(classIndex, team, $"Player {client}", bot: false, spawnIndex: spawnIndex,
+                skinId: skinId);
             go.GetComponent<NetworkObject>().SpawnWithOwnership(client);
-            Debug.Log($"[Net] Spawned a plane for client {client} (team {team}, {classes[classIndex].displayName}, {ModeName})");
+            Debug.Log($"[Net] Spawned a plane for client {client} (team {team}, {classes[classIndex].displayName}, " +
+                $"skin {(string.IsNullOrEmpty(skinId) ? PlayerProfile.DefaultSkinId : skinId)}, {ModeName})");
         }
 
         /// <summary>Server: a bot plane on <paramref name="team"/>, the server's own (see <see cref="NetMatch"/>).</summary>
@@ -466,8 +473,10 @@ namespace WingingIt.Net
         {
             Status = $"Loading {map}";
             yield return LoadMap(map);
-            using var writer = new FastBufferWriter(8, Allocator.Temp);
+            var skinId = MatchState.Truncate(NetLaunch.EquippedSkin);
+            using var writer = new FastBufferWriter(sizeof(int) + FastBufferWriter.GetWriteSize(skinId), Allocator.Temp);
             writer.WriteValueSafe(NetLaunch.Current.ClassIndex);
+            writer.WriteValueSafe(skinId);
             _net.CustomMessagingManager.SendNamedMessage(ReadyMessage, NetworkManager.ServerClientId, writer);
             Status = $"Connected: {ModeName} on {_map}";
             Debug.Log($"[Net] Loaded {_map}, ready");

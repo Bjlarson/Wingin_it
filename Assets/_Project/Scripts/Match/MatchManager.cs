@@ -8,6 +8,7 @@ using WingingIt.Bots;
 using WingingIt.CameraSystem;
 using WingingIt.Flight;
 using WingingIt.Maps;
+using WingingIt.Profile;
 using WingingIt.Settings;
 using WingingIt.World;
 
@@ -473,6 +474,15 @@ namespace WingingIt.Match
             InputSystem.onDeviceChange += OnDeviceChange;
             if (_respawner != null)
                 _respawner.Spawning += OnPlayerSpawning;
+            PlayerProfile.Current.Changed += ApplyEquippedSkin;
+            ApplyEquippedSkin();
+        }
+
+        /// <summary>The player's plane wears the profile's equipped skin, in the hangar and in the match.</summary>
+        void ApplyEquippedSkin()
+        {
+            if (player != null && player.TryGetComponent(out PlaneVisuals visuals))
+                visuals.SkinId = PlayerProfile.Current.EquippedSkin;
         }
 
         void OnDisable()
@@ -486,6 +496,7 @@ namespace WingingIt.Match
             InputSystem.onDeviceChange -= OnDeviceChange;
             if (_respawner != null)
                 _respawner.Spawning -= OnPlayerSpawning;
+            PlayerProfile.Current.Changed -= ApplyEquippedSkin;
             DropArena();
             DropModeWorlds();
             StopSpectating();

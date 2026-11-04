@@ -59,6 +59,8 @@ namespace WingingIt.Net
             public string GameMode;
             /// <summary>-1: whatever the server gives.</summary>
             public int ClassIndex;
+            /// <summary>The skin to fly in place of the profile's equipped one (test clients on one PC share a profile).</summary>
+            public string Skin;
             public bool NoLagComp;
             /// <summary>Server: planes per team, bots filling the places players don't (-1: the scene's).</summary>
             public int TeamSize;
@@ -82,6 +84,10 @@ namespace WingingIt.Net
         public const string DefaultAddress = "127.0.0.1";
 
         public static Options Current { get; private set; }
+
+        /// <summary>The skin this peer's player flies: <see cref="Options.Skin"/>, else the profile's equipped one.</summary>
+        public static string EquippedSkin =>
+            !string.IsNullOrEmpty(Current.Skin) ? Current.Skin : Profile.PlayerProfile.Current.EquippedSkin;
 
         /// <summary>From the main menu: open the network scene as a client of <paramref name="address"/>, flying <paramref name="classIndex"/>.</summary>
         public static void Join(string address, ushort port, int classIndex)
@@ -151,6 +157,7 @@ namespace WingingIt.Net
                         if (int.TryParse(next, out int classIndex))
                             o.ClassIndex = classIndex;
                         break;
+                    case "-skin": o.Skin = next; break;
                     case "-nolagcomp": o.NoLagComp = true; break;
                     case "-teamsize":
                         if (int.TryParse(next, out int teamSize))
