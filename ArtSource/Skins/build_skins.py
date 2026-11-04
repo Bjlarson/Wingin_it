@@ -109,11 +109,112 @@ def checker(part, p, n, f):
     return yellow
 
 
+def _blotch(p, s, seed=0.0):
+    return noise(p.x * s, p.y * s, p.z * s) * 0.65 + noise(p.x * s * 2.3 + 7.1 + seed, p.y * s * 2.3, p.z * s * 2.3 - 3.7) * 0.35
+
+
+def shark(part, p, n, f):
+    """Slate grey over a white belly, a red mouth with a row of white teeth round the nose."""
+    if n.y < -0.35:
+        return "ECEFF2"
+    if part == "fuselage" and 0.04 < f.nose(p) < 0.2 and p.y < f.yc + 0.05:
+        if p.y > f.yc - 0.12:
+            return "F4F2EC" if math.floor(p.x * 9 + p.z * 4) % 2 == 0 else "C42B2B"
+        return "C42B2B"
+    return "6B7683"
+
+
+def tiger(part, p, n, f):
+    """Orange with black stripes running across the body and the wings."""
+    if n.y < -0.35:
+        return "F2E3C4"
+    along = p.z if part != "wing" else p.z * 0.9 + abs(p.x) * 0.4
+    bend = (noise(p.x * 1.5, p.y * 1.5, p.z * 1.5) - 0.5) * 0.9
+    return "1E1B1A" if math.sin((along + bend) * 4.2) > 0.55 else "E8741C"
+
+
+def arctic(part, p, n, f):
+    """Snow white with scattered pale-blue and slate patches."""
+    v = _blotch(p, 0.6, 11.0)
+    return "9FB8C9" if v < 0.34 else "6E8396" if v < 0.4 else "EEF3F6"
+
+
+def desert(part, p, n, f):
+    """Sand, tan and umber blotches, a light sand belly."""
+    if n.y < -0.35:
+        return "D9C9A2"
+    v = _blotch(p, 0.7, 3.0)
+    return "7A5A3A" if v < 0.38 else "B48F5C" if v < 0.58 else "D8C190"
+
+
+def sunset(part, p, n, f):
+    """A gradient in bands from a gold nose through orange and magenta to a violet tail."""
+    stops = ["FFC93C", "FF8A2B", "F04E4E", "C2397E", "6B3FA0"]
+    if part == "wing":
+        t = 0.35 + abs(p.x) / f.span * 0.4
+    else:
+        t = min(max(f.nose(p), 0.0), 0.999)
+    return stops[int(t * len(stops))]
+
+
+def hazard(part, p, n, f):
+    """Safety orange with black-and-yellow warning chevrons on the tail end and across each wing."""
+    orange, black, yellow = "F26A1B", "1E1B1A", "FFD21E"
+    band = math.floor((abs(p.x) + p.z * 0.5) * 5.5) % 2
+    if part == "wing" and abs(p.x) / f.span > 0.45:
+        return black if band else yellow
+    if part == "fuselage" and f.nose(p) > 0.72:
+        return black if math.floor((p.y + p.z * 0.5) * 5.5) % 2 else yellow
+    return orange
+
+
+def midnight(part, p, n, f):
+    """Near-black with a neon cyan stripe down each side, a thin one on each wing and a glowing nose ring."""
+    base, neon = "181B26", "35E6E0"
+    if part == "fuselage":
+        if abs(n.x) > 0.5 and abs(p.y - f.yc) < 0.045:
+            return neon
+        if 0.1 < f.nose(p) < 0.125:
+            return neon
+    if part == "wing" and 0.2 < abs(p.x) / f.span < 0.26:
+        return neon
+    return base
+
+
+def candy(part, p, n, f):
+    """Bubblegum pink with mint rings round the fuselage and a mint stripe across each wing."""
+    pink, mint = "FF8FC0", "9FF0D1"
+    if part == "fuselage":
+        return mint if math.floor(f.nose(p) * 9) % 2 else pink
+    if part == "wing":
+        return mint if 0.4 < abs(p.x) / f.span < 0.55 else pink
+    return pink
+
+
+def gilded(part, p, n, f):
+    """Polished gold with a cream band behind the cowl and thin cream edging down the wings."""
+    gold, cream = "E0B02E", "F6EBC8"
+    if part == "fuselage" and 0.15 < f.nose(p) < 0.19:
+        return cream
+    if part == "wing" and abs(p.x) / f.span > 0.9:
+        return cream
+    return gold
+
+
 # id (lower case, as in SkinCatalog), display name, pattern
 THEMES = [
     ("racer", "Racer", racer),
     ("jungle", "Jungle", jungle),
     ("checker", "Checkerboard", checker),
+    ("shark", "Shark", shark),
+    ("tiger", "Tiger", tiger),
+    ("arctic", "Arctic", arctic),
+    ("desert", "Desert", desert),
+    ("sunset", "Sunset", sunset),
+    ("hazard", "Hazard", hazard),
+    ("midnight", "Midnight", midnight),
+    ("candy", "Candy", candy),
+    ("gilded", "Gilded", gilded),
 ]
 
 
