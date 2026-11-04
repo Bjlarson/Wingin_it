@@ -299,7 +299,7 @@ Built first, ahead of the rest of Phase 9, as the thinnest end-to-end path throu
 - **Launch set:** about 12 themes (prove the pipeline on 3 first). Later: trails, decals and nose art, pilot / parachute / cockpit cosmetics.
 
 - [x] `PlayerProfile` (coins, owned skin ids, equipped skin id) + `IProfileStore` with a local JSON implementation. **Done 2026-11-03:** `Profile/PlayerProfile` keeps the books (`AddCoins`, `TryBuy(id, price)`, `Equip`; the `default` skin is always owned; damaged saves are repaired on load), `JsonFileProfileStore` writes `profile.json` in the persistent data folder through a temp-file swap and moves an unreadable save aside to `*.corrupt`
-- [ ] `SkinCatalog` ScriptableObject: id, name, price, preview
+- [x] `SkinCatalog` ScriptableObject: id, name, price, preview. **Done 2026-11-03:** `Profile/SkinCatalog` in `Resources/SkinCatalog.asset` (`SkinCatalog.Current`); the default skin ("Factory", free) is always first, listed or not; `Resolve(id)` falls back to it for unknown ids (for the network sync); `TryBuy(profile, id)` charges the listed price; `Validate()` catches repeated, blank or non-lower-case ids, missing names and a priced default, and a test runs it on the shipped asset. Ships with the default only: themes join with their textures
 - [ ] Skin texture + UV layout per class with a team-color mask (the 512px palette can't carry stripes or camo); `ArtSource` generator makes each theme for all 4 classes from one pattern definition
 - [ ] `PlaneVisuals` applies skin + team color (cached materials, so debris and respawns match)
 - [ ] Sync the equipped skin id on `NetworkPlane`; unknown ids fall back to the default skin

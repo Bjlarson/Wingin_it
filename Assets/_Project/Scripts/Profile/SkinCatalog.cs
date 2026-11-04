@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace WingingIt.Profile
+{
+    /// <summary>
+    /// Every plane skin on sale (see Design/development-plan.md#phase-9a--plane-skins-first-slice-decided-2026-11-03): its
+    /// id, name, price and shop preview. A skin is a cross-class theme, bought once for all 4 classes. Lives in a Resources
+    /// folder so the shop, <see cref="PlayerProfile"/> purchases and the network skin sync all find the same one.
+    /// </summary>
+    [CreateAssetMenu(menuName = "Winging It/Skin Catalog", fileName = "SkinCatalog")]
+    public class SkinCatalog : ScriptableObject
+    {
+        /// <summary>Where <see cref="Current"/> loads it from (a Resources path).</summary>
+        public const string ResourcePath = "SkinCatalog";
+
+        [Serializable]
+        public class Skin
+        {
+            [Tooltip("Saved in profiles and sent over the network: never rename one that's shipped.")]
+            public string id;
+            public string displayName;
+            [Tooltip("Coins. 0 is a free skin, claimed in the shop like any other.")]
+            [Min(0)] public int price;
+            [Tooltip("Shop thumbnail. May be empty until the skin's textures are made.")]
+            public Texture2D preview;
+        }
+
+        [Tooltip("Shop order. The default skin is always there, first, whether listed or not.")]
+        [SerializeField] List<Skin> skins = new();
+
+        static SkinCatalog s_current;
+        static bool s_searched;
+        Skin _fallbackDefault;
+
+        /// <summary>The catalog from Resources/<see cref="ResourcePath"/> unless set (tests can swap it); never null.</summary>
+        public static SkinCatalog Current
+        {
+            get
+            {
+                if (!s_searched)
+                {
+                    s_searched = true;
+                    s_current = Resources.Load<SkinCatalog>(ResourcePath);
+                    if (s_current == null)
+                    {
+                        Debug.LogWarning($"[Skins] No Resources/{ResourcePath} catalog: only the default skin exists");
+                        s_current = CreateInstance<SkinCatalog>();
+                    }
+                }
+                return s_current;
+            }
+            set
+            {
+                s_current = value;
+                s_searched = value != null;
+            }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            s_current = null;
+            s_searched = false;
+        }
+
+        /// <summary>For tests and builders: a catalog of these skins (not saved as an asset).</summary>
+        public static SkinCatalog Create(IEnumerable<Skin> list)
+        {
+            var catalog = CreateInstance<SkinCatalog>();
+            catalog.skins = new List<Skin>(list);
+            return catalog;
+        }
+
+        /// <summary>The skins in shop order, the default first.</summary>
+        public IReadOnlyList<Skin> Skins
+        {
+            get
+            {
+                var list = new List<Skin> { Default };
+                foreach (var s in skins)
+                    if (s != null && !string.IsNullOrEmpty(s.id) && s.id != PlayerProfile.DefaultSkinId && Find(s.id) == s)
+                        list.Add(s);
+                return list;
+            }
+        }
+
+        /// <summary>The out-of-the-box skin: the listed one if there is one, else a free stand-in.</summary>
+        public Skin Default => Find(PlayerProfile.DefaultSkinId)
+            ?? (_fallbackDefault ??= new Skin { id = PlayerProfile.DefaultSkinId, displayName = "Factory", price = 0 });
+
+        /// <summary>The skin with this id, or null if there's none (the first wins if an id is repeated).</summary>
+        public Skin Find(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+                return null;
+            foreach (var s in skins)
+                if (s != null && s.id == id)
+                    return s;
+            return null;
+        }
+
+        public bool Contains(string id) => id == PlayerProfile.DefaultSkinId || Find(id) != null;
+
+        /// <summary>
+        /// The skin to draw for an id: the default for unknown ones (a save or a remote player from a newer build, or a
+        /// skin since withdrawn), so nothing ever goes unpainted.
+        /// </summary>
+        public Skin Resolve(string id) => Find(id) ?? Default;
+
+        /// <summary>Buys a catalog skin at its listed price: false for an unknown id, one already owned, or too few coins.</summary>
+        public bool TryBuy(PlayerProfile profile, string id)
+        {
+            if (profile == null)
+                throw new ArgumentNullException(nameof(profile));
+            var skin = id == PlayerProfile.DefaultSkinId ? Default : Find(id);
+            return skin != null && profile.TryBuy(skin.id, Math.Max(0, skin.price));
+        }
+
+        /// <summary>Authoring mistakes, one line each (empty when the catalog is fine). Checked by a test on the shipped asset.</summary>
+        public List<string> Validate()
+        {
+            var problems = new List<string>();
+            var seen = new HashSet<string>();
+            for (int i = 0; i < skins.Count; i++)
+            {
+                var s = skins[i];
+                if (s == null || string.IsNullOrWhiteSpace(s.id))
+                {
+                    problems.Add($"Skin {i} has no id");
+                    continue;
+                }
+                if (s.id != s.id.Trim() || s.id.ToLowerInvariant() != s.id)
+                    problems.Add($"Skin id '{s.id}' should be lower case with no spaces round it");
+                if (!seen.Add(s.id))
+                    problems.Add($"Skin id '{s.id}' is listed twice");
+                if (string.IsNullOrWhiteSpace(s.displayName))
+                    problems.Add($"Skin '{s.id}' has no name");
+                if (s.price < 0)
+                    problems.Add($"Skin '{s.id}' has a negative price");
+                if (s.id == PlayerProfile.DefaultSkinId && s.price != 0)
+                    problems.Add("The default skin must be free");
+            }
+            return problems;
+        }
+    }
+}
