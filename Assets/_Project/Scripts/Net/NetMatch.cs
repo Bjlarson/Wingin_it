@@ -82,6 +82,8 @@ namespace WingingIt.Net
         public int Rams { get; private set; }
         /// <summary>The coins this round paid this peer's pilot once it ended (see <see cref="CoinRates"/>); null before then.</summary>
         public CoinPayout? Payout { get; private set; }
+        /// <summary>The XP (and any level-up) this round gave this peer's pilot once it ended (see <see cref="LevelRates"/>); null before then.</summary>
+        public XpAward? Xp { get; private set; }
         /// <summary>The skin this round unlocked for this peer's pilot (the first-flight reward); null for none.</summary>
         public SkinCatalog.Skin UnlockedSkin { get; private set; }
 
@@ -448,6 +450,7 @@ namespace WingingIt.Net
             if (View.Phase != MatchPhase.Ended)
             {
                 Payout = null;
+                Xp = null;
                 UnlockedSkin = null;
             }
             if (View.Phase == MatchPhase.Playing)
@@ -476,8 +479,9 @@ namespace WingingIt.Net
                 foreach (var line in View.Pilots)
                     if (line.Id == plane.NetworkObjectId)
                     {
-                        Payout = CoinRates.Current.Pay(PlayerProfile.Current, line.Points,
-                            View.Winner != MatchScore.Draw && View.Winner == line.Team);
+                        bool won = View.Winner != MatchScore.Draw && View.Winner == line.Team;
+                        Payout = CoinRates.Current.Pay(PlayerProfile.Current, line.Points, won);
+                        Xp = LevelRates.Current.Award(PlayerProfile.Current, line.Points, won);
                         UnlockedSkin = SkinCatalog.Current.GrantFirstFlight(PlayerProfile.Current);
                         return;
                     }

@@ -151,7 +151,9 @@ namespace WingingIt.Net
             {
                 text.Append(match.ScoreboardText("\n"));
                 if (match.Payout is { } payout)
-                    text.Append("\n+").Append(payout.Total).Append(" COINS");
+                    text.Append('\n').Append(payout.Breakdown);
+                if (match.Xp is { } xp)
+                    text.Append('\n').Append(xp.Breakdown);
                 return text.ToString();
             }
             if (!view.FreeForAll)

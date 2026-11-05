@@ -29,25 +29,26 @@ Last updated: 2026-10-13
 - Kills, assists, and objectives earn **team score** (to win the match) and **personal XP** (for player level). Team score values: kill 50, assist 20, objectives set per objective (see [match-modes](match-modes.md#team-score-built-2026-10-17)); a pilot's own share is their **personal score**.
 - **Death penalty:** the respawn timer, the flight time back to the fight, and score for the enemy. Nothing else. Retreating to repair is still the smart move, because dying wastes a big chunk of a 5-minute match.
 
-## Player XP Sources
+## Player XP Sources (decided 2026-11-04)
+
+A finished match gives **XP = 100 (finishing) + personal score (1 XP per point) + 100 (win)**, the same shape as the coin payout. Personal score already counts kills, assists and objectives, so XP follows it without separate tracking. Rates live in `Resources/LevelRates` (`Profile/LevelRates`).
 
 | Source | XP | Notes |
 |---|---|---|
-| Kill | TBD | |
-| Assist | TBD | |
-| Destroy AI convoy | TBD | |
-| Collect supply drop | TBD | |
-| Capture radar station / airfield | TBD | |
-| Successful repair landing | TBD (small) | Teaches the core mechanic |
-| Heal teammates (Support) | TBD | So Support players level too |
-| Match win | TBD bonus | |
-| Match completion | TBD | So losing still progresses |
+| Kill | 50 | Through personal score |
+| Assist | 20 | Through personal score |
+| Objectives (convoy, supply drop, capture) | Their score value | Through personal score |
+| Successful repair landing | 0 for now | Could score points later, to teach the core mechanic |
+| Heal teammates (Support) | 0 for now | Scores points later, so Support players level too |
+| Match win | 100 | None for a draw |
+| Match completion | 100 | So losing still progresses |
 
 ## Player Level
 
-- Persistent across matches and platforms (cross-play, so the account should follow the player)
-- Shown next to the player's name in the scoreboard and kill feed
-- **Proposed:** each level-up awards bonus coins (or a free prize-machine spin). A level curve is TBD.
+- Persistent across matches and platforms (cross-play, so the account should follow the player). Saved as total XP in the profile record; the cloud merge keeps the higher XP, so a level is never lost.
+- **Curve (decided 2026-11-04):** level n → n+1 costs 600 + 100·(n − 1) XP, **no cap**. With an average match (~390 XP) that's level 2 in ~2 matches, level 10 in ~23, level 30 in ~150. Prestige or seasons can come later.
+- **Level-up reward (2026-11-04):** 100 coins per level gained. A free prize-machine spin can replace it once the machine exists.
+- Shown on the main menu next to the coins and on the match-end screen (LEVEL UP and an XP bar). **Still to do:** show it next to every pilot's name in the scoreboard and kill feed, which needs the level synced online like the skin id.
 
 ## Earning Cosmetics (decided)
 
@@ -77,7 +78,7 @@ Persistent player level and cosmetics need **player accounts and cloud save** (e
 
 ## Open Questions
 
-- [ ] Is there a level cap, or prestige/seasons?
+- [x] Is there a level cap, or prestige/seasons? No cap for now (2026-11-04); prestige/seasons later, if at all
 - [x] Unlock style: coins → random prize machine (+ direct-buy shop)
 - [x] Monetization: free to play, cosmetic + coin sales, rewarded ads
 - [ ] Does player level do anything beyond display + bonus coins?

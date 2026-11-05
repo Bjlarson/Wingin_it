@@ -17,6 +17,12 @@ namespace WingingIt.Profile
         /// <summary>Skin ids bought (or given). The default skin is always owned, listed or not.</summary>
         public List<string> ownedSkins = new();
         public string equippedSkin = PlayerProfile.DefaultSkinId;
+        /// <summary>Bumped by every change, so the cloud sync can tell which of two copies is newer.</summary>
+        public int revision;
+        /// <summary>The cloud account (Unity Authentication player id) this save was last synced with; blank for a guest save.</summary>
+        public string playerId = "";
+        /// <summary>Total player XP ever earned; the level is worked out from it (<see cref="LevelRates"/>).</summary>
+        public int xp;
 
         public ProfileData Clone() => new()
         {
@@ -24,12 +30,16 @@ namespace WingingIt.Profile
             coins = coins,
             ownedSkins = new List<string>(ownedSkins ?? new List<string>()),
             equippedSkin = equippedSkin,
+            revision = revision,
+            playerId = playerId,
+            xp = xp,
         };
     }
 
     /// <summary>
-    /// Where the profile is kept: a local JSON file for now (<see cref="JsonFileProfileStore"/>), the Phase 9 cloud
-    /// save later. The shop and skin code only see <see cref="PlayerProfile"/>, so swapping stores touches neither.
+    /// Where the profile is kept on this device (<see cref="JsonFileProfileStore"/>). The cloud copy sits on top of it:
+    /// <see cref="ProfileSync"/> merges the two at sign-in and pushes every change, so the game always plays from the
+    /// local copy and never waits on the network.
     /// </summary>
     public interface IProfileStore
     {
@@ -78,6 +88,12 @@ namespace WingingIt.Profile
         public string EquippedSkin => _data.equippedSkin;
         /// <summary>The owned skin ids, the default first.</summary>
         public IReadOnlyList<string> OwnedSkins => _data.ownedSkins;
+        /// <summary>How many changes this save has seen (see <see cref="ProfileData.revision"/>).</summary>
+        public int Revision => _data.revision;
+        /// <summary>Total player XP (see <see cref="ProfileData.xp"/>).</summary>
+        public int Xp => _data.xp;
+        /// <summary>The player's level, from <see cref="Xp"/> on the current <see cref="LevelRates"/>.</summary>
+        public int Level => LevelRates.Current.LevelAt(_data.xp);
 
         public bool Owns(string skinId) => skinId == DefaultSkinId || (skinId != null && _data.ownedSkins.Contains(skinId));
 
@@ -92,6 +108,23 @@ namespace WingingIt.Profile
             if (amount == 0)
                 return;
             _data.coins = (int)Math.Min((long)_data.coins + amount, int.MaxValue);
+            Commit();
+        }
+
+        /// <summary>
+        /// Adds earned XP and, in the same save, the coins for any levels it brought (<see cref="LevelRates.Award"/>).
+        /// Both stop at int.MaxValue rather than wrapping.
+        /// </summary>
+        public void AddXp(int xp, int levelCoins = 0)
+        {
+            if (xp < 0)
+                throw new ArgumentOutOfRangeException(nameof(xp), xp, "XP is never taken away");
+            if (levelCoins < 0)
+                throw new ArgumentOutOfRangeException(nameof(levelCoins), levelCoins, "Spend coins with TryBuy");
+            if (xp == 0 && levelCoins == 0)
+                return;
+            _data.xp = (int)Math.Min((long)_data.xp + xp, int.MaxValue);
+            _data.coins = (int)Math.Min((long)_data.coins + levelCoins, int.MaxValue);
             Commit();
         }
 
@@ -129,7 +162,34 @@ namespace WingingIt.Profile
             return true;
         }
 
+        /// <summary>
+        /// Replaces the whole record with one the cloud sync merged (<see cref="ProfileSync"/>): repaired, saved locally
+        /// as is (the revision isn't bumped) and announced through <see cref="Changed"/>.
+        /// </summary>
+        public void ApplySynced(ProfileData data)
+        {
+            if (data == null)
+                throw new ArgumentNullException(nameof(data));
+            var d = data.Clone();
+            Sanitize(d);
+            _data.coins = d.coins;
+            _data.ownedSkins = d.ownedSkins;
+            _data.equippedSkin = d.equippedSkin;
+            _data.revision = d.revision;
+            _data.playerId = d.playerId;
+            _data.xp = d.xp;
+            Save();
+            Changed?.Invoke();
+        }
+
         void Commit()
+        {
+            _data.revision++;
+            Save();
+            Changed?.Invoke();
+        }
+
+        void Save()
         {
             try
             {
@@ -140,14 +200,16 @@ namespace WingingIt.Profile
                 // a full or read-only disk shouldn't stop play: the change holds for this session and the next save retries
                 Debug.LogWarning($"[Profile] Couldn't save the profile ({e.Message})");
             }
-            Changed?.Invoke();
         }
 
-        /// <summary>Repairs a hand-edited or damaged save: no negative coins, no blank or repeated ids, an owned skin equipped.</summary>
+        /// <summary>Repairs a hand-edited or damaged save: no negative coins or XP, no blank or repeated ids, an owned skin equipped.</summary>
         static void Sanitize(ProfileData d)
         {
             d.version = SaveVersion;
             d.coins = Math.Max(0, d.coins);
+            d.xp = Math.Max(0, d.xp);
+            d.revision = Math.Max(0, d.revision);
+            d.playerId ??= "";
             var owned = new List<string> { DefaultSkinId };
             foreach (string id in d.ownedSkins ?? new List<string>())
                 if (!string.IsNullOrEmpty(id) && !owned.Contains(id))

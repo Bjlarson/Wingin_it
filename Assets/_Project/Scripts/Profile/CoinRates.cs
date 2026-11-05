@@ -22,6 +22,9 @@ namespace WingingIt.Profile
 
         public int Total => (int)Math.Min((long)Base + Score + Win, int.MaxValue);
 
+        /// <summary>"+130 COINS · MATCH 50 · SCORE 30 · WIN 50", for screens with one line to spare (the online panel).</summary>
+        public string Breakdown => $"+{Total} COINS · MATCH {Base} · SCORE {Score} · WIN {Win}";
+
         /// <summary>"130 coins (50 match + 30 score + 50 win)", for the logs.</summary>
         public override string ToString() => $"{Total} coins ({Base} match + {Score} score + {Win} win)";
     }

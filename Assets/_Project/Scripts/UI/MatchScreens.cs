@@ -666,11 +666,24 @@ namespace WingingIt.UI
                 if (GUI.Button(quit, GUIContent.none, GUIStyle.none))
                     ActivateMain(MainQuit);
             }
-            _g.Shadowed(new Rect(width - 436f, 36f, 400f, 36f), $"{Profile.PlayerProfile.Current.Coins:#,0} COINS", _g.Item, 3f,
+            _g.Shadowed(new Rect(width - 736f, 36f, 700f, 36f), $"LEVEL {Profile.PlayerProfile.Current.Level}  ·  {Profile.PlayerProfile.Current.Coins:#,0} COINS", _g.Item, 3f,
                 TextAnchor.MiddleRight, Alpha(White, 0.85f), 0.9f);
+            string cloud = CloudLabel(Profile.ProfileSync.Current);
+            if (cloud != null)
+                _g.Shadowed(new Rect(width - 436f, 72f, 400f, 24f), cloud, _g.Hint, 2f, TextAnchor.MiddleRight, Alpha(White, 0.5f));
             _g.Shadowed(new Rect(28f, _height - 52f, 400f, 28f), $"V{Application.version}", _g.Hint, 2f, TextAnchor.MiddleLeft, Alpha(White, 0.5f));
             HintStrip(width, "ARROWS  MOVE    ENTER  SELECT", "D-PAD  MOVE    A  SELECT");
         }
+
+        /// <summary>The cloud save's state under the coin count, or null when the game plays from the local save only.</summary>
+        static string CloudLabel(Profile.ProfileSync sync) => sync?.State switch
+        {
+            Profile.ProfileSync.Status.SigningIn => "SIGNING IN…",
+            Profile.ProfileSync.Status.Saving => "SAVING…",
+            Profile.ProfileSync.Status.Synced => "SAVED TO CLOUD",
+            Profile.ProfileSync.Status.Offline => "OFFLINE · SAVED ON THIS DEVICE",
+            _ => null,
+        };
 
         void DrawPilot(float width)
         {
@@ -1486,11 +1499,73 @@ namespace WingingIt.UI
                 match.PlayAgain();
             if (_g.Button(menu, "MAIN MENU", _nav.Glyph("ESC", "B"), _focus == 1, false, false, TextAnchor.MiddleCenter))
                 match.ReturnToMainMenu();
-            var payout = match.Payout;
-            string earned = payout is { } p ? $"+{p.Total} COINS" : "";
-            if (match.UnlockedSkin != null)
-                earned += (earned.Length > 0 ? "  ·  " : "") + $"NEW SKIN: {match.UnlockedSkin.displayName.ToUpperInvariant()}";
-            _g.Foot(panel, match.Mode.WinRule, earned);
+            if (match.Payout is { } payout)
+                DrawCoinBreakdown(panel, panel.y + 580f, payout, winner);
+            if (match.Xp is { } xp)
+                DrawXpBar(new Rect(panel.x + 36f, panel.y + 714f, panel.width - 72f, 22f), xp);
+            string unlocked = match.UnlockedSkin != null ? $"NEW SKIN: {match.UnlockedSkin.displayName.ToUpperInvariant()}" : "";
+            _g.Foot(panel, match.Mode.WinRule, unlocked);
+        }
+
+        /// <summary>
+        /// The coins this match paid, as a sum across the scoreboard under the pilot tables: MATCH + SCORE + WIN BONUS =
+        /// TOTAL, each with a caption (the player's points under SCORE, the coin balance under TOTAL).
+        /// </summary>
+        void DrawCoinBreakdown(Rect panel, float top, Profile.CoinPayout payout, int winner)
+        {
+            _g.Fill(new Rect(panel.x + 36f, top - 12f, panel.width - 72f, 1f), Alpha(Color.white, 0.1f));
+            int points = match.Score.Get(match.Player)?.Points ?? 0;
+            string winCaption = payout.Win > 0 ? "VICTORY" : winner == MatchScore.Draw ? "DRAW" : "NO WIN";
+            (string label, int coins, string caption)[] cells =
+            {
+                ("MATCH", payout.Base, "FINISHED"),
+                ("SCORE", payout.Score, $"{Mathf.Max(0, points):#,0} PTS"),
+                ("WIN BONUS", payout.Win, winCaption),
+                ("COINS", payout.Total, $"{Profile.PlayerProfile.Current.Coins:#,0} NOW"),
+            };
+            const float cellW = 180f, gap = 52f;
+            float x = panel.center.x - (cells.Length * cellW + (cells.Length - 1) * gap) / 2f;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                var (label, coins, caption) = cells[i];
+                bool total = i == cells.Length - 1;
+                var cell = new Rect(x + i * (cellW + gap), top, cellW, 120f);
+                if (total)
+                    _g.Lit(cell, 1f, true);
+                _g.Tracked(new Rect(cell.x, cell.y + 10f, cellW, 24f), label, _g.Hint, 3f, TextAnchor.MiddleCenter, total ? White : Steel);
+                var value = coins > 0 || total ? Color.white : Alpha(White, 0.35f);
+                _g.Tracked(new Rect(cell.x, cell.y + 36f, cellW, 48f), $"+{coins:#,0}", _g.Numeral, 0f, TextAnchor.MiddleCenter, value, 0.9f);
+                _g.Tracked(new Rect(cell.x, cell.y + 86f, cellW, 24f), caption, _g.Hint, 1.8f, TextAnchor.MiddleCenter, Alpha(Steel, 0.85f));
+                if (i > 0)
+                    _g.Tracked(new Rect(cell.x - gap, cell.y + 36f, gap, 48f), total ? "=" : "+", _g.Numeral, 0f, TextAnchor.MiddleCenter,
+                        Alpha(Steel, 0.7f), 0.7f);
+            }
+        }
+
+        /// <summary>
+        /// The player's level and the XP this match gave, as one row under the coin sum: LEVEL n on the left (LEVEL UP n
+        /// and the level-up coins when it brought one), a bar through the level the player is now in, and +XP · into / of
+        /// on the right.
+        /// </summary>
+        void DrawXpBar(Rect row, Profile.XpAward xp)
+        {
+            var rates = Profile.LevelRates.Current;
+            var (into, of) = rates.Progress(Profile.PlayerProfile.Current.Xp);
+            bool up = xp.LevelsGained > 0;
+            const float labelW = 300f;
+            string level = up ? $"LEVEL UP  {xp.LevelAfter}  ·  +{xp.LevelCoins:#,0} COINS" : $"LEVEL {xp.LevelAfter}";
+            _g.Tracked(new Rect(row.x, row.y, labelW, row.height), level, _g.Hint, 2.4f, TextAnchor.MiddleLeft, up ? Color.white : Steel);
+            _g.Tracked(new Rect(row.xMax - labelW, row.y, labelW, row.height), $"+{xp.Total:#,0} XP  ·  {into:#,0} / {of:#,0}", _g.Hint, 2f,
+                TextAnchor.MiddleRight, Steel);
+            var track = new Rect(row.x + labelW + 16f, row.center.y - 3f, row.width - 2f * (labelW + 16f), 6f);
+            _g.Fill(track, Alpha(White, 0.12f));
+            // this match's share of the bar in white, what was there before in steel (all of it new after a level-up)
+            float now = of > 0 ? Mathf.Clamp01((float)into / of) : 0f;
+            float before = up ? 0f : Mathf.Clamp01((float)(into - xp.Total) / Mathf.Max(1f, of));
+            if (before > 0f)
+                _g.Fill(new Rect(track.x, track.y, track.width * before, track.height), Alpha(Steel, 0.9f));
+            if (now > before)
+                _g.Fill(new Rect(track.x + track.width * before, track.y, track.width * (now - before), track.height), Color.white);
         }
 
         /// <summary>

@@ -27,6 +27,13 @@ namespace WingingIt.Tests
         }
 
         [Test]
+        public void Breakdown_ShowsTheTotalThenEachPart()
+        {
+            Assert.AreEqual("+103 COINS · MATCH 50 · SCORE 13 · WIN 40", _rates.Payout(139, true).Breakdown);
+            Assert.AreEqual("+50 COINS · MATCH 50 · SCORE 0 · WIN 0", _rates.Payout(0, false).Breakdown);
+        }
+
+        [Test]
         public void Payout_AlwaysPaysTheBase_EvenWithNoOrNegativeScore()
         {
             Assert.AreEqual(50, _rates.Payout(0, false).Total);
