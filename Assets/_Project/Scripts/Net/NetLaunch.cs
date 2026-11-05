@@ -63,6 +63,10 @@ namespace WingingIt.Net
             public string Skin;
             /// <summary>The smoke trail to fly in place of the profile's equipped one (test clients, as <see cref="Skin"/>).</summary>
             public string Trail;
+            /// <summary>The shoot-down blast to go down in, in place of the profile's equipped one (test clients, as <see cref="Skin"/>).</summary>
+            public string Explosion;
+            /// <summary>The nose art to wear in place of the profile's equipped one (test clients, as <see cref="Skin"/>).</summary>
+            public string Decal;
             public bool NoLagComp;
             /// <summary>Server: planes per team, bots filling the places players don't (-1: the scene's).</summary>
             public int TeamSize;
@@ -94,6 +98,14 @@ namespace WingingIt.Net
         /// <summary>The trail this peer's player flies: <see cref="Options.Trail"/>, else the profile's equipped one.</summary>
         public static string EquippedTrail =>
             !string.IsNullOrEmpty(Current.Trail) ? Current.Trail : Profile.PlayerProfile.Current.EquippedTrail;
+
+        /// <summary>The blast this peer's player goes down in: <see cref="Options.Explosion"/>, else the profile's equipped one.</summary>
+        public static string EquippedExplosion =>
+            !string.IsNullOrEmpty(Current.Explosion) ? Current.Explosion : Profile.PlayerProfile.Current.EquippedExplosion;
+
+        /// <summary>The nose art this peer's player wears: <see cref="Options.Decal"/>, else the profile's equipped one.</summary>
+        public static string EquippedDecal =>
+            !string.IsNullOrEmpty(Current.Decal) ? Current.Decal : Profile.PlayerProfile.Current.EquippedDecal;
 
         /// <summary>From the main menu: open the network scene as a client of <paramref name="address"/>, flying <paramref name="classIndex"/>.</summary>
         public static void Join(string address, ushort port, int classIndex)
@@ -165,6 +177,8 @@ namespace WingingIt.Net
                         break;
                     case "-skin": o.Skin = next; break;
                     case "-trail": o.Trail = next; break;
+                    case "-blast": o.Explosion = next; break;
+                    case "-decal": o.Decal = next; break;
                     case "-nolagcomp": o.NoLagComp = true; break;
                     case "-teamsize":
                         if (int.TryParse(next, out int teamSize))

@@ -26,6 +26,12 @@ namespace WingingIt.Profile
         /// <summary>Smoke trail ids bought (or given). "No trail" is always owned, listed or not.</summary>
         public List<string> ownedTrails = new();
         public string equippedTrail = PlayerProfile.NoTrailId;
+        /// <summary>Shoot-down blast ids bought (or given). The classic blast is always owned, listed or not.</summary>
+        public List<string> ownedExplosions = new();
+        public string equippedExplosion = PlayerProfile.DefaultExplosionId;
+        /// <summary>Nose art emblem ids bought (or given). "No emblem" is always owned, listed or not.</summary>
+        public List<string> ownedDecals = new();
+        public string equippedDecal = PlayerProfile.NoDecalId;
 
         public ProfileData Clone() => new()
         {
@@ -38,6 +44,10 @@ namespace WingingIt.Profile
             xp = xp,
             ownedTrails = new List<string>(ownedTrails ?? new List<string>()),
             equippedTrail = equippedTrail,
+            ownedExplosions = new List<string>(ownedExplosions ?? new List<string>()),
+            equippedExplosion = equippedExplosion,
+            ownedDecals = new List<string>(ownedDecals ?? new List<string>()),
+            equippedDecal = equippedDecal,
         };
     }
 
@@ -67,6 +77,10 @@ namespace WingingIt.Profile
         public const string DefaultSkinId = "default";
         /// <summary>The trail every plane has out of the box (none at all): always owned, and the fallback for an unknown id.</summary>
         public const string NoTrailId = "none";
+        /// <summary>The shoot-down blast every plane has out of the box (the usual explosion): always owned, and the fallback.</summary>
+        public const string DefaultExplosionId = "classic";
+        /// <summary>The nose art every plane has out of the box (none): always owned, and the fallback for an unknown id.</summary>
+        public const string NoDecalId = "none";
 
         static PlayerProfile s_instance;
 
@@ -109,6 +123,16 @@ namespace WingingIt.Profile
         /// <summary>The owned trail ids, "none" first.</summary>
         public IReadOnlyList<string> OwnedTrails => _data.ownedTrails;
         public bool OwnsTrail(string trailId) => trailId == NoTrailId || (trailId != null && _data.ownedTrails.Contains(trailId));
+
+        public string EquippedExplosion => _data.equippedExplosion;
+        /// <summary>The owned blast ids, "classic" first.</summary>
+        public IReadOnlyList<string> OwnedExplosions => _data.ownedExplosions;
+        public bool OwnsExplosion(string id) => id == DefaultExplosionId || (id != null && _data.ownedExplosions.Contains(id));
+
+        public string EquippedDecal => _data.equippedDecal;
+        /// <summary>The owned emblem ids, "none" first.</summary>
+        public IReadOnlyList<string> OwnedDecals => _data.ownedDecals;
+        public bool OwnsDecal(string id) => id == NoDecalId || (id != null && _data.ownedDecals.Contains(id));
 
         /// <summary>A copy of the saved record (for the cloud save or a debug view); changing it changes nothing.</summary>
         public ProfileData Snapshot() => _data.Clone();
@@ -177,6 +201,62 @@ namespace WingingIt.Profile
             return true;
         }
 
+        /// <summary>Buys a shoot-down blast, as <see cref="TryBuy"/> does a skin. Doesn't equip it.</summary>
+        public bool TryBuyExplosion(string id, int price)
+        {
+            if (string.IsNullOrEmpty(id))
+                throw new ArgumentException("No blast id", nameof(id));
+            if (price < 0)
+                throw new ArgumentOutOfRangeException(nameof(price), price, "A price can't be negative");
+            if (OwnsExplosion(id) || _data.coins < price)
+                return false;
+            _data.coins -= price;
+            _data.ownedExplosions.Add(id);
+            Commit();
+            return true;
+        }
+
+        /// <summary>Goes down in an owned blast: false (and nothing changes) for one the player doesn't own.</summary>
+        public bool EquipExplosion(string id)
+        {
+            if (!OwnsExplosion(id))
+                return false;
+            if (_data.equippedExplosion != id)
+            {
+                _data.equippedExplosion = id;
+                Commit();
+            }
+            return true;
+        }
+
+        /// <summary>Buys a nose art emblem, as <see cref="TryBuy"/> does a skin. Doesn't equip it.</summary>
+        public bool TryBuyDecal(string id, int price)
+        {
+            if (string.IsNullOrEmpty(id))
+                throw new ArgumentException("No emblem id", nameof(id));
+            if (price < 0)
+                throw new ArgumentOutOfRangeException(nameof(price), price, "A price can't be negative");
+            if (OwnsDecal(id) || _data.coins < price)
+                return false;
+            _data.coins -= price;
+            _data.ownedDecals.Add(id);
+            Commit();
+            return true;
+        }
+
+        /// <summary>Wears an owned emblem: false (and nothing changes) for one the player doesn't own.</summary>
+        public bool EquipDecal(string id)
+        {
+            if (!OwnsDecal(id))
+                return false;
+            if (_data.equippedDecal != id)
+            {
+                _data.equippedDecal = id;
+                Commit();
+            }
+            return true;
+        }
+
         /// <summary>Flies an owned trail: false (and nothing changes) for one the player doesn't own.</summary>
         public bool EquipTrail(string trailId)
         {
@@ -221,6 +301,10 @@ namespace WingingIt.Profile
             _data.xp = d.xp;
             _data.ownedTrails = d.ownedTrails;
             _data.equippedTrail = d.equippedTrail;
+            _data.ownedExplosions = d.ownedExplosions;
+            _data.equippedExplosion = d.equippedExplosion;
+            _data.ownedDecals = d.ownedDecals;
+            _data.equippedDecal = d.equippedDecal;
             Save();
             Changed?.Invoke();
         }
@@ -246,8 +330,8 @@ namespace WingingIt.Profile
         }
 
         /// <summary>
-        /// Repairs a hand-edited or damaged save: no negative coins or XP, no blank or repeated ids, an owned skin and trail
-        /// equipped.
+        /// Repairs a hand-edited or damaged save: no negative coins or XP, no blank or repeated ids, an owned skin, trail,
+        /// blast and emblem equipped.
         /// </summary>
         static void Sanitize(ProfileData d)
         {
@@ -263,6 +347,12 @@ namespace WingingIt.Profile
             d.ownedTrails = Owned(NoTrailId, d.ownedTrails);
             if (string.IsNullOrEmpty(d.equippedTrail) || !d.ownedTrails.Contains(d.equippedTrail))
                 d.equippedTrail = NoTrailId;
+            d.ownedExplosions = Owned(DefaultExplosionId, d.ownedExplosions);
+            if (string.IsNullOrEmpty(d.equippedExplosion) || !d.ownedExplosions.Contains(d.equippedExplosion))
+                d.equippedExplosion = DefaultExplosionId;
+            d.ownedDecals = Owned(NoDecalId, d.ownedDecals);
+            if (string.IsNullOrEmpty(d.equippedDecal) || !d.ownedDecals.Contains(d.equippedDecal))
+                d.equippedDecal = NoDecalId;
         }
 
         /// <summary><paramref name="first"/>, then the other ids in <paramref name="ids"/>, minus blanks and repeats.</summary>

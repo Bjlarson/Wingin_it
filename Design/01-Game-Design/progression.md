@@ -77,6 +77,22 @@ Players earn **coins** at the end of each match (more for a better score) and sp
 - **Launch set and provisional prices:** No Trail (default), Team Colors (free, painted in the plane's team colour), Bubblegum 300, Lime 300, Ocean 400, Afterburner 700, Sunset 700, Rainbow 1500. The "sparkle" idea is left for later (it needs a particle effect, not just colours).
 - **Bots** fly no trail.
 
+### Destruction effects (decided 2026-11-05)
+
+- **What it is:** the blast a plane goes down in when it's **shot down in mid-air** (shot, rammed or out of bounds). It replaces the usual fireball, and **everyone sees it**. Crashes into the ground keep their dust and dirt, ditching keeps its splash, so the ground still reads.
+- **The kill still reads:** every blast is as big as the usual one, with a flash and usually a comic word, and the wreck still breaks up and falls out of it trailing smoke and fire.
+- **Sold** in the shop at fixed prices, on a BLASTS tab beside SKINS and TRAILS, bought once (not per class). The out-of-the-box choice is **Classic** (the usual BOOM!). The shop previews the highlighted blast going off over the hangar plane every 3 s.
+- **Launch set and provisional prices:** Classic (default), Team Colors (free: the usual blast with its fireball and shock ring in the team colour), Poof 400 (a pastel cartoon cloud, sparkles, "POOF!", no fire), Confetti 600 (a shower of paper confetti, a pastel puff, "POP!"), Fireworks 1200 (three shells of coloured stars bursting one after another, then glitter).
+- **Bots** blow up the classic way.
+
+### Nose art (decided 2026-11-05)
+
+- **What it is:** one emblem, painted on **both sides of the nose** (where each class has a clear patch of fuselage, off the wing root, canopy and exhausts), facing forward on each side. **Everyone sees it.** One equip slot, like trails and blasts. Numbers and wing roundels are not part of it.
+- **Over any skin, in its own colours:** flat cartoon colours with an ink outline, never team-tinted, and kept off the team zone (wingtips, tail), so the readability rules hold. It rides the fuselage, so it breaks off with it as debris.
+- **Sold** in the shop at fixed prices, on a DECALS tab beside SKINS, bought once (not per class). The out-of-the-box choice is **No Emblem**; the shop shows the highlighted emblem on the hangar plane.
+- **Launch set and provisional prices:** No Emblem (default), Lucky Star (free), Jolly Roger 300, Lightning 300, Cartoon Bomb 400, Ace of Spades 700, Winged Heart 700, Crown 1200.
+- **Bots** wear none.
+
 ## Challenges (idea, post-prototype)
 
 Cosmetics can also come from challenges ("Land with under 5% HP", "Shoot down a plane while it's landing", "10 Barrel Roll missile dodges"). These reward the signature mechanics and give players goals beyond leveling.

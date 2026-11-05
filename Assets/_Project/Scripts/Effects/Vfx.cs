@@ -66,14 +66,21 @@ namespace WingingIt.Effects
 
         public static VfxEffect Play(VfxKind kind, Vector3 position, float scale = 1f) => Play(kind, position, Quaternion.identity, scale);
 
-        public static VfxEffect Play(VfxKind kind, Vector3 position, Quaternion rotation, float scale = 1f)
+        public static VfxEffect Play(VfxKind kind, Vector3 position, Quaternion rotation, float scale = 1f) =>
+            Play(kind, position, rotation, scale, false);
+
+        /// <summary>A one-shot on real time, so it plays while the game's time is stopped (the shop's preview in the menus).</summary>
+        public static VfxEffect PlayUnscaled(VfxKind kind, Vector3 position, float scale = 1f) =>
+            Play(kind, position, Quaternion.identity, scale, true);
+
+        static VfxEffect Play(VfxKind kind, Vector3 position, Quaternion rotation, float scale, bool unscaled)
         {
             var effect = Get(kind);
             if (effect == null)
                 return null;
             effect.transform.SetParent(PoolRoot, false);
             effect.transform.SetPositionAndRotation(position, rotation);
-            Start(effect, scale);
+            Start(effect, scale, unscaled);
             return effect;
         }
 
@@ -101,10 +108,10 @@ namespace WingingIt.Effects
             return n;
         }
 
-        static void Start(VfxEffect effect, float scale)
+        static void Start(VfxEffect effect, float scale, bool unscaled = false)
         {
             effect.gameObject.SetActive(true);
-            effect.Play(Mathf.Max(0.01f, scale));
+            effect.Play(Mathf.Max(0.01f, scale), unscaled);
             Playing.Add(effect);
         }
 

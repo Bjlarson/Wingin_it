@@ -257,6 +257,7 @@ def build():
         build_edge("EdgeHorizontalStabilizer", [hstab_stub(-1), hstab_stub(1)]),
         build_edge("EdgeVerticalStabilizer", [vstab_stub()]),
     ])
+    model.nose_art = (0.1, 0.45, 0.66)  # above the delta wing, just behind the canopy
     model.skin_layout()
     model.export(FBX_PATH, BLEND_PATH)
 

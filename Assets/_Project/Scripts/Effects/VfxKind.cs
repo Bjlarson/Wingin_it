@@ -54,5 +54,22 @@ namespace WingingIt.Effects
         /// to the sides. Started and stopped by <see cref="World.BoatRoute"/>.
         /// </summary>
         BoatWake,
+
+        // Cosmetic shoot-down blasts (Phase 9, Profile/ExplosionCatalog): one-shots played in place of ExplosionPlane.
+        // Appended here, not with the other one-shots, so the kinds saved in older assets keep their numbers.
+        /// <summary>A burst of paper confetti in every colour, a pastel puff and a "POP!".</summary>
+        BlastConfetti,
+        /// <summary>A big round cartoon cloud of white and pastel puffs, sparkles and a "POOF!". No fire.</summary>
+        BlastPoof,
+        /// <summary>Three firework shells of coloured stars bursting one after another, then glitter drifting down.</summary>
+        BlastFireworks,
+        /// <summary>The usual shoot-down, its fireball and shock ring painted in the plane's team colour when played.</summary>
+        BlastTeam,
+    }
+
+    public static class VfxKinds
+    {
+        /// <summary>Whether <paramref name="kind"/> is a looping emitter (attached, then stopped) rather than a one-shot.</summary>
+        public static bool IsLoop(VfxKind kind) => kind >= VfxKind.DamageSmokeLight && kind <= VfxKind.BoatWake;
     }
 }

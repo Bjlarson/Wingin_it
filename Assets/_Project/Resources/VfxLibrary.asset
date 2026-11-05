@@ -55,6 +55,14 @@ MonoBehaviour:
     prefab: {fileID: 5369688582716169012, guid: 690ac5a2bc13c6345a60cdf7988f744d, type: 3}
   - kind: 20
     prefab: {fileID: 2629421504804876260, guid: d159158f970f9b040aede3f7f8a7c791, type: 3}
+  - kind: 21
+    prefab: {fileID: 368177798021211465, guid: 81e4a7733712a704887f4e46848f729b, type: 3}
+  - kind: 22
+    prefab: {fileID: 5110365167997437594, guid: 99e95e4688f413745999dba1e492ef9d, type: 3}
+  - kind: 23
+    prefab: {fileID: 858498479663791059, guid: d7495392e93c24a4a9d8c2e100009ce1, type: 3}
+  - kind: 24
+    prefab: {fileID: 1830329861348814010, guid: 924b09ede2e765b4f9436b5c819f13a3, type: 3}
   shieldMesh: {fileID: -1980531734713561306, guid: c8afafe184fed3c448eabfef22913b5a, type: 3}
   shieldMaterial: {fileID: 2100000, guid: c32b1b4d137422449837b430ba55bb8c, type: 2}
   afterburnerMesh: {fileID: 778965875210069606, guid: c8afafe184fed3c448eabfef22913b5a, type: 3}

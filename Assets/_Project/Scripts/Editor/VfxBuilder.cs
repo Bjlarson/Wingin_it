@@ -32,6 +32,16 @@ namespace WingingIt.Editor
         /// <summary>A fireball's life on the white puff: white-hot, orange, red, then a charred grey as it shrinks away.</summary>
         static readonly Gradient Fire = Grad((0f, new Color(1f, 0.96f, 0.72f)), (0.22f, new Color(1f, 0.66f, 0.16f)),
             (0.55f, new Color(0.9f, 0.3f, 0.08f)), (1f, new Color(0.26f, 0.22f, 0.22f)));
+        /// <summary>
+        /// The same life on a neutral ramp (white-hot, pale, mid grey, charcoal), so the team colour the puffs are tinted
+        /// with when played shows through (<see cref="VfxKind.BlastTeam"/>).
+        /// </summary>
+        static readonly Gradient TeamFire = Grad((0f, new Color(1f, 1f, 1f)), (0.22f, new Color(0.95f, 0.95f, 0.95f)),
+            (0.55f, new Color(0.7f, 0.7f, 0.7f)), (1f, new Color(0.24f, 0.24f, 0.26f)));
+        /// <summary>Confetti and glitter: each piece one of these, picked at random (a fixed gradient: no in-betweens).</summary>
+        static readonly Gradient Party = Picks("FF3C5A", "FF9B28", "FFE632", "46DC50", "32C8FF", "3C6EFF", "A050FF", "FF5AC8");
+        /// <summary>Soft cartoon-cloud tints: white, pink, sky, mint, lemon.</summary>
+        static readonly Gradient Pastels = Picks("FFFFFF", "FFC8E6", "C3E1FF", "C8FAE1", "FFF5B9", "FFFFFF");
 
         // Size over lifetime.
         static readonly AnimationCurve Pop = Curve((0f, 0f), (0.12f, 1f), (0.75f, 0.85f), (1f, 0f));
@@ -75,6 +85,10 @@ namespace WingingIt.Editor
             /// <summary>Drag the same on every puff, instead of Unity's default (harder on big and fast ones).</summary>
             public bool plainDrag;
             public int max = 64;
+            /// <summary>Each particle takes a random colour from this (confetti, firework stars) instead of <see cref="color"/>.</summary>
+            public Gradient randomColors;
+            /// <summary>Where the system sits in the effect (a firework shell bursting off to one side).</summary>
+            public Vector3 offset;
         }
 
         /// <summary>Builds the prefabs and the library. Returns the library, or null if the FBX hasn't been generated.</summary>
@@ -100,6 +114,10 @@ namespace WingingIt.Editor
             var crown = new[] { M("SplashCrown") };
             var boom = new[] { M("Boom") };
             var wrench = new[] { M("Wrench") };
+            var pop = new[] { M("Pop") };
+            var poof = new[] { M("Poof") };
+            var star = new[] { M("Star") };
+            var confetti = new[] { M("ConfettiA"), M("ConfettiB") };
 
             Spec FlashPuff(float size, float life, Color? color = null) => new()
             {
@@ -133,6 +151,19 @@ namespace WingingIt.Editor
                 sizeCurve = Expand, shape = Shape.Point, align = ParticleSystemRenderSpace.View, spin = false,
                 rotation = new Vector3(90f, 0f, 0f),
             };
+
+            // A firework shell: a sphere of coloured stars thrown out fast, slowing and drooping, sparkles behind them.
+            Spec[] Shell(string name, float delay, Vector3 offset, Gradient colors) => new[]
+            {
+                new Spec { name = name, meshes = star, burst = 26, delay = delay, offset = offset, life = new(1f, 1.6f),
+                    size = new(1.8f, 2.6f), speed = new(18f, 22f), radius = 0.5f, drag = 2.4f, plainDrag = true, gravity = 0.2f,
+                    align = ParticleSystemRenderSpace.View, spin = false, roll = 180f, randomColors = colors,
+                    sizeCurve = Curve((0f, 1f), (0.7f, 0.85f), (1f, 0f)) },
+                new Spec { name = name + " Sparkles", meshes = sparkle, burst = 14, delay = delay + 0.05f, offset = offset,
+                    life = new(0.6f, 1.1f), size = new(1f, 1.6f), speed = new(9f, 16f), radius = 0.5f, drag = 2.2f, plainDrag = true, gravity = 0.2f,
+                    align = ParticleSystemRenderSpace.View, spin = false, roll = 180f, randomColors = colors },
+            };
+            static Spec[] Join(params Spec[][] parts) => System.Linq.Enumerable.ToArray(System.Linq.Enumerable.SelectMany(parts, p => p));
 
             var effects = new Dictionary<VfxKind, Spec[]>
             {
@@ -295,13 +326,63 @@ namespace WingingIt.Editor
                         speed = new(0.8f, 1.6f), shape = Shape.Ring, radius = 1.2f, drag = 0.6f, color = Spray, sizeCurve = Swell,
                         max = 16 },
                 },
+                // Cosmetic shoot-downs (Profile/ExplosionCatalog). Each still reads as a kill: as big as the usual
+                // blast, with a flash and a word, and the wreck falls smoking and burning out of it either way.
+                [VfxKind.BlastConfetti] = new[]
+                {
+                    FlashPuff(10f, 0.14f),
+                    new Spec { name = "Puff", meshes = puffs, burst = 10, life = new(0.6f, 1.1f), size = new(4f, 7f),
+                        speed = new(6f, 14f), radius = 2.5f, drag = 1.6f, gravity = -0.05f, randomColors = Pastels, sizeCurve = Flare },
+                    new Spec { name = "Confetti", meshes = confetti, burst = 110, life = new(2.4f, 3.6f), size = new(1.2f, 1.9f),
+                        speed = new(12f, 24f), radius = 2f, drag = 2.6f, plainDrag = true, gravity = 0.1f, randomColors = Party, tumble = true,
+                        spin = false, sizeCurve = Curve((0f, 1f), (0.85f, 1f), (1f, 0f)) },
+                    FacingRing(22f, 0.3f, new Color(1f, 0.55f, 0.8f)),
+                    new Spec { name = "Word", meshes = pop, burst = 1, delay = 0.05f, life = new(1.1f, 1.1f), size = new(2.8f, 2.8f),
+                        sizeCurve = BoomPop, shape = Shape.Point, align = ParticleSystemRenderSpace.View, spin = false, roll = 12f },
+                },
+                [VfxKind.BlastPoof] = new[]
+                {
+                    FlashPuff(12f, 0.12f, Color.white),
+                    new Spec { name = "Cloud", meshes = puffs, burst = 22, life = new(1.2f, 1.9f), size = new(6f, 10f),
+                        speed = new(5f, 10f), radius = 3f, drag = 3.2f, plainDrag = true, randomColors = Pastels,
+                        sizeCurve = Curve((0f, 0.2f), (0.12f, 1.05f), (0.7f, 0.95f), (1f, 0f)) },
+                    new Spec { name = "Sparkles", meshes = sparkle, burst = 18, life = new(0.5f, 1f), size = new(1.2f, 2f),
+                        speed = new(14f, 22f), radius = 2f, drag = 2f, plainDrag = true, align = ParticleSystemRenderSpace.View, spin = false, roll = 180f },
+                    FacingRing(24f, 0.3f, Color.white),
+                    new Spec { name = "Word", meshes = poof, burst = 1, delay = 0.05f, life = new(1.2f, 1.2f), size = new(2.8f, 2.8f),
+                        sizeCurve = BoomPop, shape = Shape.Point, align = ParticleSystemRenderSpace.View, spin = false, roll = 8f },
+                },
+                [VfxKind.BlastFireworks] = Join(
+                    new[] { FlashPuff(9f, 0.12f) },
+                    Shell("Shell A", 0f, Vector3.zero, Picks("FF3C5A", "FFE632", "FF9B28")),
+                    Shell("Shell B", 0.3f, new Vector3(-9f, 6f, 3f), Picks("32C8FF", "46DC50", "FFFFFF")),
+                    Shell("Shell C", 0.6f, new Vector3(8f, 9f, -2f), Picks("A050FF", "FF5AC8", "FFE632")),
+                    new[]
+                    {
+                        new Spec { name = "Glitter", meshes = sparkle, burst = 30, delay = 0.5f, life = new(1.2f, 2.2f), size = new(0.9f, 1.4f),
+                            speed = new(2f, 6f), radius = 9f, drag = 1.5f, plainDrag = true, gravity = 0.1f, align = ParticleSystemRenderSpace.View,
+                            spin = false, roll = 180f, randomColors = Party, sizeCurve = Curve((0f, 1f), (0.6f, 0.8f), (1f, 0f)) },
+                    }),
+                [VfxKind.BlastTeam] = new[]
+                {
+                    FlashPuff(14f, 0.18f),
+                    new Spec { name = "Fireball", meshes = puffs, burst = 16, life = new(0.7f, 1.2f), size = new(5f, 9f),
+                        speed = new(8f, 18f), radius = 3f, drag = 1.4f, gravity = -0.15f, overLife = TeamFire, sizeCurve = Flare },
+                    new Spec { name = "Smoke", meshes = puffs, burst = 14, delay = 0.12f, life = new(2.2f, 3.6f), size = new(6f, 11f),
+                        speed = new(4f, 9f), radius = 4f, drag = 0.9f, gravity = -0.06f, color = SmokeDark, sizeCurve = Swell },
+                    Chips(10, Metal, new(14f, 30f), new(0.8f, 1.6f)),
+                    Sparks(22, new(30f, 55f), new(2f, 4f), 1.4f),
+                    FacingRing(26f, 0.35f, Color.white),
+                    new Spec { name = "Boom", meshes = boom, burst = 1, delay = 0.05f, life = new(1.1f, 1.1f), size = new(2.6f, 2.6f),
+                        sizeCurve = BoomPop, shape = Shape.Point, align = ParticleSystemRenderSpace.View, spin = false, roll = 10f },
+                },
             };
 
             var entries = new List<VfxLibrary.Entry>();
             foreach (var (kind, specs) in effects)
             {
                 bool local = kind is VfxKind.RespawnShimmer or VfxKind.RepairSparkles; // stay round the (moving) plane
-                bool loop = kind >= VfxKind.DamageSmokeLight;
+                bool loop = VfxKinds.IsLoop(kind);
                 entries.Add(new VfxLibrary.Entry { kind = kind, prefab = BuildPrefab(kind, specs, fxMat, loop, local) });
             }
 
@@ -331,7 +412,7 @@ namespace WingingIt.Editor
                 foreach (var spec in specs)
                 {
                     var ps = AddSystem(root.transform, spec, material, loop, local);
-                    if (spec.name == "Boom")
+                    if (spec.name is "Boom" or "Word") // the comic word shows in front of its own blast
                         boom = ps.transform;
                 }
                 if (boom != null)
@@ -356,6 +437,7 @@ namespace WingingIt.Editor
         {
             var go = new GameObject(s.name);
             go.transform.SetParent(parent, false);
+            go.transform.localPosition = s.offset;
             var ps = go.AddComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
@@ -403,7 +485,9 @@ namespace WingingIt.Editor
             {
                 main.startRotation = new ParticleSystem.MinMaxCurve(-s.roll * Mathf.Deg2Rad, s.roll * Mathf.Deg2Rad);
             }
-            main.startColor = new ParticleSystem.MinMaxGradient(s.color.Item1, s.color.Item2);
+            main.startColor = s.randomColors != null
+                ? new ParticleSystem.MinMaxGradient(s.randomColors) { mode = ParticleSystemGradientMode.RandomColor }
+                : new ParticleSystem.MinMaxGradient(s.color.Item1, s.color.Item2);
             main.gravityModifier = s.gravity;
             main.simulationSpace = local ? ParticleSystemSimulationSpace.Local : ParticleSystemSimulationSpace.World;
             main.scalingMode = ParticleSystemScalingMode.Local;
@@ -581,14 +665,15 @@ namespace WingingIt.Editor
                     var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab.gameObject, scene);
                     float extent = kinds[i] switch
                     {
-                        VfxKind.ExplosionPlane or VfxKind.ExplosionGround or VfxKind.WaterSplash => 34f,
+                        VfxKind.ExplosionPlane or VfxKind.ExplosionGround or VfxKind.WaterSplash or VfxKind.BlastConfetti
+                            or VfxKind.BlastPoof or VfxKind.BlastFireworks or VfxKind.BlastTeam => 34f,
                         VfxKind.ExplosionAir or VfxKind.RespawnShimmer or VfxKind.RepairSparkles or VfxKind.GroundKickup => 18f,
                         VfxKind.FlakBurst or VfxKind.PartDetach => 12f,
                         _ => 6f,
                     };
                     cam.transform.position = new Vector3(0f, extent * 0.25f, -extent);
                     cam.transform.LookAt(new Vector3(0f, extent * 0.12f, 0f));
-                    var boom = go.transform.Find("Boom");
+                    var boom = go.transform.Find("Boom") ?? go.transform.Find("Word");
                     if (boom != null)
                         boom.position = (cam.transform.position - go.transform.position).normalized * 7f;
                     foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
@@ -623,6 +708,20 @@ namespace WingingIt.Editor
             foreach (var (t, v) in keys)
                 curve.AddKey(t, v);
             return curve;
+        }
+
+        /// <summary>A fixed (stepped) gradient of these colours in equal bands: a random colour picks one of them exactly.</summary>
+        static Gradient Picks(params string[] hex)
+        {
+            var colors = new GradientColorKey[hex.Length];
+            for (int i = 0; i < hex.Length; i++)
+            {
+                ColorUtility.TryParseHtmlString("#" + hex[i], out var c);
+                colors[i] = new GradientColorKey(c, (i + 1f) / hex.Length);
+            }
+            var g = new Gradient { mode = GradientMode.Fixed };
+            g.SetKeys(colors, new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
+            return g;
         }
 
         static Gradient Grad(params (float t, Color c)[] keys)

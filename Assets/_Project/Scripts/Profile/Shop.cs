@@ -40,6 +40,24 @@ namespace WingingIt.Profile
             return Offer(profile, profile.EquippedTrail == trail.id, profile.OwnsTrail(trail.id), trail.price);
         }
 
+        public static ShopOffer OfferFor(PlayerProfile profile, ExplosionCatalog.Explosion blast)
+        {
+            if (profile == null)
+                throw new ArgumentNullException(nameof(profile));
+            if (blast == null)
+                throw new ArgumentNullException(nameof(blast));
+            return Offer(profile, profile.EquippedExplosion == blast.id, profile.OwnsExplosion(blast.id), blast.price);
+        }
+
+        public static ShopOffer OfferFor(PlayerProfile profile, DecalCatalog.Decal decal)
+        {
+            if (profile == null)
+                throw new ArgumentNullException(nameof(profile));
+            if (decal == null)
+                throw new ArgumentNullException(nameof(decal));
+            return Offer(profile, profile.EquippedDecal == decal.id, profile.OwnsDecal(decal.id), decal.price);
+        }
+
         static ShopOffer Offer(PlayerProfile profile, bool equipped, bool owned, int price) =>
             equipped ? ShopOffer.Equipped
             : owned ? ShopOffer.Owned
@@ -82,6 +100,40 @@ namespace WingingIt.Profile
             }
             return Press(OfferFor(profile, trail), trail.id, trail.price, ref armed,
                 () => profile.EquipTrail(trail.id), () => catalog.TryBuy(profile, trail.id));
+        }
+
+        /// <summary>A press on <paramref name="blastId"/>'s tile: the same rules as a skin's (<see cref="Press(PlayerProfile, SkinCatalog, string, ref string)"/>).</summary>
+        public static bool PressExplosion(PlayerProfile profile, ExplosionCatalog catalog, string blastId, ref string armed)
+        {
+            if (profile == null)
+                throw new ArgumentNullException(nameof(profile));
+            if (catalog == null)
+                throw new ArgumentNullException(nameof(catalog));
+            var blast = catalog.Find(blastId) ?? (blastId == PlayerProfile.DefaultExplosionId ? catalog.Default : null);
+            if (blast == null)
+            {
+                armed = null;
+                return false;
+            }
+            return Press(OfferFor(profile, blast), blast.id, blast.price, ref armed,
+                () => profile.EquipExplosion(blast.id), () => catalog.TryBuy(profile, blast.id));
+        }
+
+        /// <summary>A press on <paramref name="decalId"/>'s tile: the same rules as a skin's (<see cref="Press(PlayerProfile, SkinCatalog, string, ref string)"/>).</summary>
+        public static bool PressDecal(PlayerProfile profile, DecalCatalog catalog, string decalId, ref string armed)
+        {
+            if (profile == null)
+                throw new ArgumentNullException(nameof(profile));
+            if (catalog == null)
+                throw new ArgumentNullException(nameof(catalog));
+            var decal = catalog.Find(decalId) ?? (decalId == PlayerProfile.NoDecalId ? catalog.None : null);
+            if (decal == null)
+            {
+                armed = null;
+                return false;
+            }
+            return Press(OfferFor(profile, decal), decal.id, decal.price, ref armed,
+                () => profile.EquipDecal(decal.id), () => catalog.TryBuy(profile, decal.id));
         }
 
         static bool Press(ShopOffer offer, string id, int price, ref string armed, Func<bool> equip, Func<bool> buy)

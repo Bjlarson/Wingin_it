@@ -22,13 +22,16 @@ these meshes, so each is a single material (one submesh) on the palette:
     SplashCrown             a jagged water crown, 1 m across, base at y = 0
     Boom                    "BOOM!" in the game's display font on a jagged burst, with an ink outline, facing -Z
     Wrench                  a chunky wrench icon with an ink outline, facing -Z (repair sparkles)
+    ConfettiA, ConfettiB    paper confetti (a card, a slanted strip), ~1 m long, thin, neutral ramp: tinted per piece
+    Star                    a fat five-point star, 1 m across, pure white both sides (tinted per firework star)
+    Pop, Poof               "POP!" on a pink burst and "POOF!" on a white cloud, inked, facing -Z (the cosmetic blasts' Boom)
 
 Two more are ordinary mesh renderers on the shared materials:
 
     ShieldBubble            a faceted geodesic bubble, 1 m across, on the neutral ramp (FX_ShieldBubble, tinted)
     AfterburnerFlame        a jagged flame cone 1 m long from the nozzle at the origin back down -Z (Weapon_Glow)
 
-FX get no ink outline (asset-style-as-built.md rule 4), except the two graphic icons (Boom, Wrench).
+FX get no ink outline (asset-style-as-built.md rule 4), except the graphic icons (Boom, Pop, Poof, Wrench).
 """
 import math
 import os
@@ -263,6 +266,47 @@ def build_boom():
     return p
 
 
+def build_word(name, text, burst, burst_color, letter_front, letter_side, size=1.55):
+    """A comic word on a burst (as Boom), everything inked, facing -Z for a view-aligned particle."""
+    p = Part(name, outline=0.06)
+    slab(p, burst, 0.08, 0.14, burst_color, burst_color)
+    for k, (verts, faces, cy) in enumerate(text_letters(text, size, 0.08)):
+        xs = [v[0] for v in verts]
+        cx = (min(xs) + max(xs)) * 0.5
+        tilt = math.radians((-7, 5, -4, 8, -9)[k % 5])
+        lift = (0.0, 0.07, -0.04, 0.06, 0.02)[k % 5] - cy
+        add_letter(p, verts, faces, letter_front, letter_side, tilt, lift, (cx, cy))
+    return p
+
+
+def build_pop():
+    """ "POP!" in yellow on a spiky pink burst: the confetti blast."""
+    burst = [(x, y * 0.7) for x, y in star_points(10, 1.45, 1.0, phase=0.1, jitter=0.12, seed=11)]
+    return build_word("Pop", "POP!", burst, "flower", "sun", "char")
+
+
+def build_poof():
+    """ "POOF!" in blue on a scalloped white cloud: the cartoon poof."""
+    burst = [(x, y * 0.62) for x, y in star_points(9, 1.85, 1.6, phase=0.2, jitter=0.04, seed=12)]
+    return build_word("Poof", "POOF!", burst, "white", "blue", "char", size=1.4)
+
+
+def build_confetti():
+    """Paper confetti: a card and a slanted strip, thin, on the neutral ramp so each piece takes its own tint."""
+    a = Part("ConfettiA")
+    slab(a, [(-0.5, -0.3), (0.5, -0.3), (0.5, 0.3), (-0.5, 0.3)], -0.03, 0.03, NEUTRAL, NEUTRAL, outline=False)
+    b = Part("ConfettiB")
+    slab(b, [(-0.5, -0.16), (0.3, -0.16), (0.5, 0.16), (-0.3, 0.16)], -0.03, 0.03, NEUTRAL, NEUTRAL, outline=False)
+    return [a, b]
+
+
+def build_star():
+    """A fat five-point star, 1 m across, pure white both sides, so its tint reads at full strength: fireworks."""
+    p = Part("Star")
+    slab(p, star_points(5, 0.5, 0.22, phase=math.pi / 2), -0.05, 0.05, "glint", "glint", outline=False)
+    return p
+
+
 def build_wrench():
     """A chunky wrench icon (open jaw up, handle down), sun yellow with an ink outline, 1 m tall, facing -Z."""
     p = Part("Wrench", outline=0.035)
@@ -331,7 +375,8 @@ def build():
     glow = make_material("Weapon_Glow", (1, 1, 1), palette, cull=False)
 
     particles = build_puffs() + build_chunks() + [build_spark(), build_sparkle(), build_ring(), build_splash_crown(),
-                                                   build_boom(), build_wrench()]
+                                                   build_boom(), build_wrench(), build_pop(), build_poof(),
+                                                   build_star()] + build_confetti()
     for part in particles:
         obj = part.finish(model.collection, model.materials + [glow])
         single_material(obj, fx)
@@ -345,7 +390,7 @@ def build():
 
 # Preview layout: Unity positions, scales, and a tint per object (as Unity's particle colour would).
 LAYOUT = {
-    "PuffA": ((-3.0, 2.2, 0.0), 1.4, (0.32, 0.32, 0.35)),
+    "PuffA": ((-2.9, 2.2, 0.0), 1.4, (0.32, 0.32, 0.35)),
     "PuffB": ((-1.5, 2.2, 0.0), 1.4, (1.0, 0.55, 0.12)),
     "PuffC": ((0.0, 2.2, 0.0), 1.4, (0.85, 0.85, 0.88)),
     "ChunkA": ((1.4, 2.2, 0.0), 1.4, (0.45, 0.48, 0.55)),
@@ -358,6 +403,11 @@ LAYOUT = {
     "ShieldBubble": ((3.3, 0.4, 0.0), 1.6, (0.45, 0.75, 1.0)),
     "AfterburnerFlame": ((-2.3, -1.6, 0.0), 1.6, None),
     "Boom": ((1.6, -2.0, 0.0), 1.0, None),
+    "Pop": ((-4.6, -1.4, 0.0), 0.55, None),
+    "Poof": ((-4.6, 2.2, 0.0), 0.55, None),
+    "Star": ((3.8, -0.9, 0.0), 1.0, (1.0, 0.35, 0.8)),
+    "ConfettiA": ((4.8, -0.9, 0.0), 0.8, (0.3, 0.8, 1.0)),
+    "ConfettiB": ((4.8, -1.8, 0.0), 0.8, (0.6, 1.0, 0.3)),
 }
 
 SHOTS = [

@@ -21,6 +21,10 @@ namespace WingingIt.Effects
         bool _looping;
         float _endTime = float.PositiveInfinity;
         float _scale = 1f;
+        bool _unscaled;
+
+        /// <summary>The clock this effect runs on: real time when played with time stopped (the shop's preview).</summary>
+        float Now => _unscaled ? Time.unscaledTime : Time.time;
 
         /// <summary>What a system's scaled values are at scale 1.</summary>
         struct Base
@@ -112,10 +116,17 @@ namespace WingingIt.Effects
             }
         }
 
-        internal void Play(float scale)
+        /// <param name="unscaled">Run on real time, so it plays while the game's time is stopped (the menus).</param>
+        internal void Play(float scale, bool unscaled = false)
         {
             Init();
             ApplyScale(scale);
+            _unscaled = unscaled;
+            foreach (var ps in _systems)
+            {
+                var main = ps.main;
+                main.useUnscaledTime = unscaled;
+            }
             var cam = Camera.main;
             if (cam != null && pullDistance > 0f)
                 foreach (var t in pullTowardCamera)
@@ -129,7 +140,7 @@ namespace WingingIt.Effects
                 ps.Clear(false);
                 ps.Play(false);
             }
-            _endTime = _looping ? float.PositiveInfinity : Time.time + _lifetime;
+            _endTime = _looping ? float.PositiveInfinity : Now + _lifetime;
         }
 
         /// <summary>The index of the particle system called <paramref name="systemName"/> (for <see cref="Tune"/>), or -1.</summary>
@@ -211,7 +222,7 @@ namespace WingingIt.Effects
             transform.SetParent(Vfx.PoolRoot, true);
             foreach (var ps in _systems)
                 ps.Stop(false, ParticleSystemStopBehavior.StopEmitting);
-            _endTime = Time.time + _lifetime;
+            _endTime = Now + _lifetime;
         }
 
         /// <summary>Back to the pool now, particles and all.</summary>
@@ -228,7 +239,7 @@ namespace WingingIt.Effects
 
         void Update()
         {
-            if (IsPlaying && Time.time >= _endTime)
+            if (IsPlaying && Now >= _endTime)
                 Vfx.Release(this);
         }
     }

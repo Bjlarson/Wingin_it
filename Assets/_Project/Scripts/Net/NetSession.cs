@@ -218,7 +218,8 @@ namespace WingingIt.Net
             Debug.Log($"[Net] {Status}");
             StartLanDiscovery();
             if (host)
-                SpawnPlane(_net.LocalClientId, NetLaunch.Current.ClassIndex, NetLaunch.EquippedSkin, NetLaunch.EquippedTrail);
+                SpawnPlane(_net.LocalClientId, NetLaunch.Current.ClassIndex, NetLaunch.EquippedSkin, NetLaunch.EquippedTrail,
+                    NetLaunch.EquippedExplosion, NetLaunch.EquippedDecal);
         }
 
         IEnumerator LoadMap(string map)
@@ -337,18 +338,25 @@ namespace WingingIt.Net
             int classIndex = -1;
             if (reader.TryBeginRead(sizeof(int)))
                 reader.ReadValue(out classIndex);
-            FixedString64Bytes skinId = default, trailId = default;
+            FixedString64Bytes skinId = default, trailId = default, explosionId = default, decalId = default;
             if (reader.Position < reader.Length) // older clients send the class only
                 reader.ReadValueSafe(out skinId);
             if (reader.Position < reader.Length) // and before trails, the class and skin
                 reader.ReadValueSafe(out trailId);
-            SpawnPlane(client, classIndex, skinId.ToString(), trailId.ToString());
+            if (reader.Position < reader.Length) // and before blasts, the class, skin and trail
+                reader.ReadValueSafe(out explosionId);
+            if (reader.Position < reader.Length) // and before nose art, the class, skin, trail and blast
+                reader.ReadValueSafe(out decalId);
+            SpawnPlane(client, classIndex, skinId.ToString(), trailId.ToString(), explosionId.ToString(), decalId.ToString());
         }
 
         /// <param name="classIndex">The class the client asked for; out of range, it takes turns by client.</param>
         /// <param name="skinId">The skin the client has equipped (empty: the default).</param>
         /// <param name="trailId">The smoke trail the client has equipped (empty: none).</param>
-        void SpawnPlane(ulong client, int classIndex = -1, string skinId = null, string trailId = null)
+        /// <param name="explosionId">The shoot-down blast the client has equipped (empty: the classic one).</param>
+        /// <param name="decalId">The nose art the client has equipped (empty: none).</param>
+        void SpawnPlane(ulong client, int classIndex = -1, string skinId = null, string trailId = null, string explosionId = null,
+            string decalId = null)
         {
             int index = (int)client;
             int team = _match != null ? _match.TeamForNewPilot() : index % TeamCount;
@@ -358,7 +366,7 @@ namespace WingingIt.Net
             Pose pose = SpawnPose(team, spawnIndex);
             var go = Instantiate(netPlanePrefab, pose.position, pose.rotation);
             go.GetComponent<NetworkPlane>().Configure(classIndex, team, $"Player {client}", bot: false, spawnIndex: spawnIndex,
-                skinId: skinId, trailId: trailId);
+                skinId: skinId, trailId: trailId, explosionId: explosionId, decalId: decalId);
             go.GetComponent<NetworkObject>().SpawnWithOwnership(client);
             Debug.Log($"[Net] Spawned a plane for client {client} (team {team}, {classes[classIndex].displayName}, " +
                 $"skin {(string.IsNullOrEmpty(skinId) ? PlayerProfile.DefaultSkinId : skinId)}, {ModeName})");
@@ -478,11 +486,16 @@ namespace WingingIt.Net
             yield return LoadMap(map);
             var skinId = MatchState.Truncate(NetLaunch.EquippedSkin);
             var trailId = MatchState.Truncate(NetLaunch.EquippedTrail);
+            var explosionId = MatchState.Truncate(NetLaunch.EquippedExplosion);
+            var decalId = MatchState.Truncate(NetLaunch.EquippedDecal);
             using var writer = new FastBufferWriter(sizeof(int) + FastBufferWriter.GetWriteSize(skinId)
-                + FastBufferWriter.GetWriteSize(trailId), Allocator.Temp);
+                + FastBufferWriter.GetWriteSize(trailId) + FastBufferWriter.GetWriteSize(explosionId)
+                + FastBufferWriter.GetWriteSize(decalId), Allocator.Temp);
             writer.WriteValueSafe(NetLaunch.Current.ClassIndex);
             writer.WriteValueSafe(skinId);
             writer.WriteValueSafe(trailId);
+            writer.WriteValueSafe(explosionId);
+            writer.WriteValueSafe(decalId);
             _net.CustomMessagingManager.SendNamedMessage(ReadyMessage, NetworkManager.ServerClientId, writer);
             Status = $"Connected: {ModeName} on {_map}";
             Debug.Log($"[Net] Loaded {_map}, ready");

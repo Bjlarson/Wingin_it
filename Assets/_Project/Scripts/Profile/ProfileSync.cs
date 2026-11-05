@@ -201,7 +201,7 @@ namespace WingingIt.Profile
         /// <item>A guest save meeting an existing cloud copy (account linking, later): the guest's coins and XP are added
         /// to the cloud's.</item>
         /// </list>
-        /// Skins and trails owned on either side are kept unless the local save is another player's: a bought skin is never lost.
+        /// Skins, trails, blasts and emblems owned on either side are kept unless the local save is another player's: a bought skin is never lost.
         /// Likewise the same player's XP is the higher of the two copies, so a level is never lost either.
         /// </summary>
         /// <param name="push">True when the cloud copy should be replaced with the result.</param>
@@ -237,6 +237,12 @@ namespace WingingIt.Profile
                 if (local.ownedTrails != null && local.ownedTrails.Contains(local.equippedTrail)
                     && local.equippedTrail != PlayerProfile.NoTrailId)
                     result.equippedTrail = local.equippedTrail;
+                if (local.ownedExplosions != null && local.ownedExplosions.Contains(local.equippedExplosion)
+                    && local.equippedExplosion != PlayerProfile.DefaultExplosionId)
+                    result.equippedExplosion = local.equippedExplosion;
+                if (local.ownedDecals != null && local.ownedDecals.Contains(local.equippedDecal)
+                    && local.equippedDecal != PlayerProfile.NoDecalId)
+                    result.equippedDecal = local.equippedDecal;
             }
             else
             {
@@ -249,6 +255,10 @@ namespace WingingIt.Profile
             // "none" is always owned, so it's left implied: a cloud copy from before trails (no list) then needs no upload
             result.ownedTrails = Union(cloud.ownedTrails, local.ownedTrails);
             result.ownedTrails.Remove(PlayerProfile.NoTrailId);
+            result.ownedExplosions = Union(cloud.ownedExplosions, local.ownedExplosions); // likewise "classic"
+            result.ownedExplosions.Remove(PlayerProfile.DefaultExplosionId);
+            result.ownedDecals = Union(cloud.ownedDecals, local.ownedDecals); // likewise "none"
+            result.ownedDecals.Remove(PlayerProfile.NoDecalId);
             push = ToJson(result) != cloudJson;
             return result;
         }

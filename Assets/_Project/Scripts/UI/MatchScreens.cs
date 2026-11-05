@@ -155,6 +155,10 @@ namespace WingingIt.UI
                     CloseShop();
                 else if (_shop.OnTrails)
                     match.PreviewTrail(_shop.ClassIndex, _shop.FocusedTrail);
+                else if (_shop.OnExplosions)
+                    match.PreviewExplosion(_shop.ClassIndex, _shop.FocusedExplosion);
+                else if (_shop.OnDecals)
+                    match.PreviewDecal(_shop.ClassIndex, _shop.FocusedDecal);
                 else
                     match.PreviewSkin(_shop.ClassIndex, _shop.FocusedSkin);
                 return;

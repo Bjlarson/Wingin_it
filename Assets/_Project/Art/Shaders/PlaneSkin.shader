@@ -3,6 +3,9 @@
 // has each face's light/base/shadow tone baked in, so it simply replaces the palette colour where its alpha says it
 // paints; faces it doesn't cover sample a clear texel and keep the palette. _SkinOn is 0 for the factory finish.
 // The team zones (wingtips, tail) are on their own material, so a skin can't cover them.
+// Nose art goes over that from the third UV set ("Nose", plane_kit.Model.nose_layout): one emblem's cell of the nose
+// art atlas (ArtSource/Decals), _DecalRect = (offset, scale) of the cell, drawn only inside the 0..1 square (every face
+// without nose art is parked far outside it). _DecalOn is 0 for none.
 Shader "Winging It/Plane Skin"
 {
     Properties
@@ -12,6 +15,9 @@ Shader "Winging It/Plane Skin"
         _Smoothness ("Smoothness", Range(0, 1)) = 0.1
         [NoScaleOffset] _SkinMap ("Skin (second UV set)", 2D) = "white" {}
         _SkinOn ("Skin On", Range(0, 1)) = 0
+        [NoScaleOffset] _DecalMap ("Nose Art Atlas (third UV set)", 2D) = "black" {}
+        _DecalRect ("Nose Art Cell (offset xy, scale zw)", Vector) = (0, 0, 1, 1)
+        _DecalOn ("Nose Art On", Range(0, 1)) = 0
     }
     SubShader
     {
@@ -25,12 +31,16 @@ Shader "Winging It/Plane Skin"
             half4 _BaseColor;
             half _Smoothness;
             half _SkinOn;
+            float4 _DecalRect;
+            half _DecalOn;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
         SAMPLER(sampler_BaseMap);
         TEXTURE2D(_SkinMap);
         SAMPLER(sampler_SkinMap);
+        TEXTURE2D(_DecalMap);
+        SAMPLER(sampler_DecalMap);
         ENDHLSL
 
         Pass
@@ -66,6 +76,7 @@ Shader "Winging It/Plane Skin"
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
                 float2 skinUV : TEXCOORD1;
+                float2 noseUV : TEXCOORD2;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -79,6 +90,7 @@ Shader "Winging It/Plane Skin"
                 #else
                     half fogFactor : TEXCOORD3;
                 #endif
+                float2 noseUV : TEXCOORD4;
                 float4 positionCS : SV_POSITION;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
@@ -95,6 +107,7 @@ Shader "Winging It/Plane Skin"
                 o.positionWS = position.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 o.uv = float4(TRANSFORM_TEX(input.uv, _BaseMap), input.skinUV);
+                o.noseUV = input.noseUV;
                 half fog = ComputeFogFactor(position.positionCS.z);
                 #ifdef _ADDITIONAL_LIGHTS_VERTEX
                     o.fogFactorAndVertexLight = half4(fog, VertexLighting(position.positionWS, o.normalWS));
@@ -116,6 +129,10 @@ Shader "Winging It/Plane Skin"
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb * _BaseColor.rgb;
                 half4 skin = SAMPLE_TEXTURE2D(_SkinMap, sampler_SkinMap, input.uv.zw);
                 albedo = lerp(albedo, skin.rgb, skin.a * _SkinOn);
+                float2 nose = input.noseUV;
+                half inside = step(0.0, nose.x) * step(nose.x, 1.0) * step(0.0, nose.y) * step(nose.y, 1.0);
+                half4 decal = SAMPLE_TEXTURE2D(_DecalMap, sampler_DecalMap, _DecalRect.xy + saturate(nose) * _DecalRect.zw);
+                albedo = lerp(albedo, decal.rgb, decal.a * inside * _DecalOn);
 
                 InputData inputData = (InputData)0;
                 inputData.positionWS = input.positionWS;

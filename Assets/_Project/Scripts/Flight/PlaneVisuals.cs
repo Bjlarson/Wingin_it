@@ -17,6 +17,9 @@ namespace WingingIt.Flight
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int SkinMapId = Shader.PropertyToID("_SkinMap");
         static readonly int SkinOnId = Shader.PropertyToID("_SkinOn");
+        static readonly int DecalMapId = Shader.PropertyToID("_DecalMap");
+        static readonly int DecalRectId = Shader.PropertyToID("_DecalRect");
+        static readonly int DecalOnId = Shader.PropertyToID("_DecalOn");
 
         [SerializeField] PlaneController plane;
         [Tooltip("Parent of all visible parts; scaled per class.")]
@@ -118,6 +121,7 @@ namespace WingingIt.Flight
         readonly List<(Renderer renderer, int index)> _teamSlots = new();
         readonly List<(Renderer renderer, int index, FlightStats stats)> _skinSlots = new();
         string _skinId = PlayerProfile.DefaultSkinId;
+        string _decalId = PlayerProfile.NoDecalId;
         Vector3[] _muzzleDefaults, _railDefaults, _hitboxDefaults;
         Transform[] _extraPropellers, _radars;
         ControlSurface[] _surfaces;
@@ -125,6 +129,14 @@ namespace WingingIt.Flight
         Color _teamColor;
         bool _teamTinted;
         PlaneTrail _trail;
+        string _explosionId = PlayerProfile.DefaultExplosionId;
+        string _previewExplosion, _previewedExplosion;
+        float _nextPreviewBlast;
+
+        /// <summary>Seconds between the shop preview's blasts.</summary>
+        const float PreviewBlastEvery = 3f;
+        /// <summary>The shop preview's blast, against a shoot-down's size, so it fits the hangar.</summary>
+        const float PreviewBlastScale = 0.4f;
 
         void Reset() => plane = GetComponent<PlaneController>();
 
@@ -194,6 +206,23 @@ namespace WingingIt.Flight
             }
         }
 
+        /// <summary>
+        /// The nose art this plane wears on both sides of its nose (an id from <see cref="DecalCatalog"/>; unknown ones wear
+        /// none), over whatever skin it has.
+        /// </summary>
+        public string DecalId
+        {
+            get => _decalId;
+            set
+            {
+                value = string.IsNullOrEmpty(value) ? PlayerProfile.NoDecalId : value;
+                if (value == _decalId)
+                    return;
+                _decalId = value;
+                ApplySkin();
+            }
+        }
+
         /// <summary>The smoke trail this plane flies (an id from <see cref="TrailCatalog"/>; unknown ones fly none).</summary>
         public string TrailId
         {
@@ -214,6 +243,55 @@ namespace WingingIt.Flight
                 _trail ??= new PlaneTrail(plane != null ? plane.transform : transform);
                 _trail.Preview = value;
             }
+        }
+
+        /// <summary>
+        /// The blast this plane goes down in when shot down in mid-air (an id from <see cref="ExplosionCatalog"/>; unknown
+        /// ones blow up the usual way). Crashes into the ground or the sea keep their dust and splash.
+        /// </summary>
+        public string ExplosionId
+        {
+            get => _explosionId;
+            set => _explosionId = string.IsNullOrEmpty(value) ? PlayerProfile.DefaultExplosionId : value;
+        }
+
+        /// <summary>
+        /// The shop: the parked plane shows this blast going off over it every few seconds, on real time (the menus stop
+        /// the game's). Null for none.
+        /// </summary>
+        public string PreviewExplosion
+        {
+            get => _previewExplosion;
+            set => _previewExplosion = string.IsNullOrEmpty(value) ? null : value;
+        }
+
+        /// <summary>Plays blast <paramref name="id"/> at <paramref name="point"/> (in the team colour for a team blast).</summary>
+        VfxEffect PlayBlast(string id, Vector3 point, float scale, bool unscaled)
+        {
+            var blast = ExplosionCatalog.Current.Resolve(id);
+            var effect = unscaled ? Vfx.PlayUnscaled(blast.effect, point, scale) : Vfx.Play(blast.effect, point, scale);
+            if (effect == null && blast.effect != VfxKind.ExplosionPlane) // a build without that prefab: the usual one
+                effect = unscaled ? Vfx.PlayUnscaled(VfxKind.ExplosionPlane, point, scale) : Vfx.Play(VfxKind.ExplosionPlane, point, scale);
+            else if (effect != null && blast.TeamTinted)
+            {
+                effect.SetColor("Fireball", TeamColor, 0.8f);
+                effect.SetColor("Ring", TeamColor, 1f);
+            }
+            return effect;
+        }
+
+        void UpdatePreviewBlast()
+        {
+            if (_previewExplosion != _previewedExplosion) // a new pick goes off at once
+            {
+                _previewedExplosion = _previewExplosion;
+                _nextPreviewBlast = 0f;
+            }
+            if (_previewExplosion == null || Time.unscaledTime < _nextPreviewBlast)
+                return;
+            _nextPreviewBlast = Time.unscaledTime + PreviewBlastEvery;
+            var at = plane.transform.position + Vector3.up * (2.5f * ClassScale);
+            PlayBlast(_previewExplosion, at, PreviewBlastScale * ClassScale, Time.timeScale == 0f);
         }
 
         /// <summary>Whether the cosmetic trail is streaming now.</summary>
@@ -276,6 +354,7 @@ namespace WingingIt.Flight
             UpdateGear();
             UpdateTeamColor();
             UpdateTrail();
+            UpdatePreviewBlast();
         }
 
         /// <summary>The cosmetic trail streams only while <see cref="PlaneTrail.ShouldEmit"/>: damage smoke always wins.</summary>
@@ -427,7 +506,8 @@ namespace WingingIt.Flight
         }
 
         /// <summary>
-        /// Paints every class model in <see cref="SkinId"/> (each with its class's texture), so a class change or a
+        /// Paints every class model in <see cref="SkinId"/> (each with its class's texture) and <see cref="DecalId"/>'s nose
+        /// art, so a class change or a
         /// respawn needs nothing more. Debris clones the renderers' materials, so broken-off parts and wrecks match.
         /// </summary>
         void ApplySkin()
@@ -450,11 +530,13 @@ namespace WingingIt.Flight
                 }
 
             var skin = SkinCatalog.Current.Resolve(_skinId);
+            var decals = DecalCatalog.Current;
+            var decal = decals.Resolve(_decalId);
             foreach (var (r, index, stats) in _skinSlots)
             {
                 if (r == null)
                     continue;
-                var painted = SkinMaterial(skinMaterial, skin.TextureFor(stats));
+                var painted = SkinMaterial(skinMaterial, skin.TextureFor(stats), decals, decal);
                 var mats = r.sharedMaterials;
                 if (mats[index] == painted)
                     continue;
@@ -463,22 +545,37 @@ namespace WingingIt.Flight
             }
         }
 
-        static readonly Dictionary<(Material source, Texture2D skin), Material> SkinMaterials = new();
+        static readonly Dictionary<(Material source, Texture2D skin, Texture2D atlas, Vector4 cell), Material> SkinMaterials = new();
 
         /// <summary>
-        /// <paramref name="source"/> wearing <paramref name="skin"/> (the source itself for none), one copy per texture
-        /// shared by every plane in that skin and class, like <see cref="TeamMaterial"/>, to stay in the SRP Batcher.
+        /// <paramref name="source"/> wearing <paramref name="skin"/> and nose art <paramref name="decal"/> (the source itself
+        /// for neither), one copy per skin texture and emblem shared by every plane wearing both in that class, like
+        /// <see cref="TeamMaterial"/>, to stay in the SRP Batcher.
         /// </summary>
-        public static Material SkinMaterial(Material source, Texture2D skin)
+        public static Material SkinMaterial(Material source, Texture2D skin, DecalCatalog decals = null, DecalCatalog.Decal decal = null)
         {
-            if (skin == null)
+            bool nose = decals != null && decals.Draws(decal);
+            if (skin == null && !nose)
                 return source;
-            if (SkinMaterials.TryGetValue((source, skin), out var material) && material != null)
+            var atlas = nose ? decals.Atlas : null;
+            var cell = nose ? decals.CellRect(decal) : Vector4.zero;
+            var key = (source, skin, atlas, cell);
+            if (SkinMaterials.TryGetValue(key, out var material) && material != null)
                 return material;
-            material = new Material(source) { name = $"{source.name} ({skin.name})", hideFlags = HideFlags.DontSave };
-            material.SetTexture(SkinMapId, skin);
-            material.SetFloat(SkinOnId, 1f);
-            SkinMaterials[(source, skin)] = material;
+            string label = skin != null && nose ? $"{skin.name}, {decal.id}" : skin != null ? skin.name : decal.id;
+            material = new Material(source) { name = $"{source.name} ({label})", hideFlags = HideFlags.DontSave };
+            if (skin != null)
+            {
+                material.SetTexture(SkinMapId, skin);
+                material.SetFloat(SkinOnId, 1f);
+            }
+            if (nose)
+            {
+                material.SetTexture(DecalMapId, atlas);
+                material.SetVector(DecalRectId, cell);
+                material.SetFloat(DecalOnId, 1f);
+            }
+            SkinMaterials[key] = material;
             return material;
         }
 
@@ -665,7 +762,7 @@ namespace WingingIt.Flight
             if (ejected)
                 return; // no blast: the plane is still flying
             if (shotDown)
-                Vfx.Play(VfxKind.ExplosionPlane, point, ClassScale);
+                PlayBlast(_explosionId, point, ClassScale, false); // the pilot's cosmetic blast; the wreck falls out of it
             else if (Physics.CheckSphere(point, 2f, 1 << PlaneController.WaterLayer, QueryTriggerInteraction.Ignore))
                 Vfx.Play(VfxKind.WaterSplash, point, ClassScale); // ditched
             else

@@ -9,11 +9,13 @@ namespace WingingIt.UI
 {
     /// <summary>
     /// The SHOP screen off the main menu (Phase 9a, Design/development-plan.md#phase-9a--plane-skins-first-slice-decided-2026-11-03):
-    /// the coin counter, a SKINS / TRAILS tab row, a ‹ class › row, and a tile per skin or smoke trail with its swatch,
-    /// name and price (or OWNED / EQUIPPED). Pressing a tile follows <see cref="Shop.Press"/> (or <see cref="Shop.PressTrail"/>):
-    /// equip, or arm then buy and wear. A glass panel on the left; the hangar plane shows the highlighted skin, or the
-    /// highlighted trail as a still ribbon, in the chosen class on the right (the caller drives that from
-    /// <see cref="ClassIndex"/>, <see cref="OnTrails"/>, <see cref="FocusedSkin"/> and <see cref="FocusedTrail"/>).
+    /// the coin counter, a SKINS / DECALS / TRAILS / BLASTS tab row, a ‹ class › row, and a tile per skin, nose art
+    /// emblem, smoke trail or shoot-down blast with its swatch, name and price (or OWNED / EQUIPPED). Pressing a tile
+    /// follows <see cref="Shop.Press"/> (or <see cref="Shop.PressDecal"/>, <see cref="Shop.PressTrail"/>,
+    /// <see cref="Shop.PressExplosion"/>): equip, or arm then buy and wear. A glass panel on the left; the hangar plane
+    /// shows the highlighted skin or emblem, the highlighted trail as a still ribbon, or the highlighted blast going off
+    /// over it, in the chosen class on the right (the caller drives that from <see cref="ClassIndex"/>,
+    /// <see cref="OnDecals"/>, <see cref="OnTrails"/>, <see cref="OnExplosions"/> and the Focused* ids).
     /// Keyboard / gamepad: Up from the top row of tiles reaches the tabs, Left / Right there switch them. Call
     /// <see cref="HandleInput"/> from Update and <see cref="Draw"/> from OnGUI.
     /// </summary>
@@ -25,21 +27,34 @@ namespace WingingIt.UI
         readonly GlassGUI _g;
         int _focus; // the highlighted tile; -1 is the tab row
         int _class;
-        bool _trails; // the TRAILS tab is open
-        string _armed; // the priced skin or trail waiting for its confirming press
+        enum Tab { Skins, Decals, Trails, Blasts }
+        static readonly string[] TabNames = { "SKINS", "DECALS", "TRAILS", "BLASTS" };
+        Tab _tab;
+        string _armed; // the priced skin, emblem, trail or blast waiting for its confirming press
 
         public ShopPanel(GlassGUI g) => _g = g;
 
         static PlayerProfile P => PlayerProfile.Current;
         static IReadOnlyList<SkinCatalog.Skin> Skins => SkinCatalog.Current.ShopSkins(P);
         static IReadOnlyList<TrailCatalog.Trail> Trails => TrailCatalog.Current.Trails;
-        int Count => _trails ? Trails.Count : Skins.Count;
+        static IReadOnlyList<ExplosionCatalog.Explosion> Blasts => ExplosionCatalog.Current.Explosions;
+        static IReadOnlyList<DecalCatalog.Decal> Decals => DecalCatalog.Current.Decals;
+        int Count => _tab switch
+        {
+            Tab.Decals => Decals.Count, Tab.Trails => Trails.Count, Tab.Blasts => Blasts.Count, _ => Skins.Count,
+        };
 
         /// <summary>The class the hangar plane shows the skins and trails on.</summary>
         public int ClassIndex => _class;
 
+        /// <summary>The DECALS tab is open: the hangar plane should wear <see cref="FocusedDecal"/>.</summary>
+        public bool OnDecals => _tab == Tab.Decals;
+
         /// <summary>The TRAILS tab is open: the hangar plane should show <see cref="FocusedTrail"/>.</summary>
-        public bool OnTrails => _trails;
+        public bool OnTrails => _tab == Tab.Trails;
+
+        /// <summary>The BLASTS tab is open: the hangar plane should show <see cref="FocusedExplosion"/> going off.</summary>
+        public bool OnExplosions => _tab == Tab.Blasts;
 
         /// <summary>The highlighted skin's id on the SKINS tab (the hangar plane wears it), else the equipped one.</summary>
         public string FocusedSkin
@@ -47,7 +62,17 @@ namespace WingingIt.UI
             get
             {
                 var skins = Skins;
-                return _trails ? P.EquippedSkin : skins[Mathf.Clamp(_focus, 0, skins.Count - 1)].id;
+                return _tab != Tab.Skins ? P.EquippedSkin : skins[Mathf.Clamp(_focus, 0, skins.Count - 1)].id;
+            }
+        }
+
+        /// <summary>The highlighted emblem's id on the DECALS tab, else the equipped one.</summary>
+        public string FocusedDecal
+        {
+            get
+            {
+                var decals = Decals;
+                return _tab == Tab.Decals ? decals[Mathf.Clamp(_focus, 0, decals.Count - 1)].id : P.EquippedDecal;
             }
         }
 
@@ -57,7 +82,17 @@ namespace WingingIt.UI
             get
             {
                 var trails = Trails;
-                return _trails ? trails[Mathf.Clamp(_focus, 0, trails.Count - 1)].id : P.EquippedTrail;
+                return _tab == Tab.Trails ? trails[Mathf.Clamp(_focus, 0, trails.Count - 1)].id : P.EquippedTrail;
+            }
+        }
+
+        /// <summary>The highlighted blast's id on the BLASTS tab, else the equipped one.</summary>
+        public string FocusedExplosion
+        {
+            get
+            {
+                var blasts = Blasts;
+                return _tab == Tab.Blasts ? blasts[Mathf.Clamp(_focus, 0, blasts.Count - 1)].id : P.EquippedExplosion;
             }
         }
 
@@ -65,28 +100,37 @@ namespace WingingIt.UI
         public void Open(int classIndex)
         {
             _class = classIndex;
-            ShowTab(false);
+            ShowTab(Tab.Skins);
         }
 
-        /// <summary>Switches to the SKINS (false) or TRAILS (true) tab, on the tile worn now.</summary>
-        void ShowTab(bool trails)
+        /// <summary>Switches tab, on the tile worn now.</summary>
+        void ShowTab(Tab tab)
         {
-            _trails = trails;
+            _tab = tab;
             _armed = null;
             _focus = 0;
-            if (trails)
+            switch (tab)
             {
-                var list = Trails;
-                for (int i = 0; i < list.Count; i++)
-                    if (list[i].id == P.EquippedTrail)
-                        _focus = i;
-            }
-            else
-            {
-                var list = Skins;
-                for (int i = 0; i < list.Count; i++)
-                    if (list[i].id == P.EquippedSkin)
-                        _focus = i;
+                case Tab.Trails:
+                    for (int i = 0; i < Trails.Count; i++)
+                        if (Trails[i].id == P.EquippedTrail)
+                            _focus = i;
+                    break;
+                case Tab.Decals:
+                    for (int i = 0; i < Decals.Count; i++)
+                        if (Decals[i].id == P.EquippedDecal)
+                            _focus = i;
+                    break;
+                case Tab.Blasts:
+                    for (int i = 0; i < Blasts.Count; i++)
+                        if (Blasts[i].id == P.EquippedExplosion)
+                            _focus = i;
+                    break;
+                default:
+                    for (int i = 0; i < Skins.Count; i++)
+                        if (Skins[i].id == P.EquippedSkin)
+                            _focus = i;
+                    break;
             }
         }
 
@@ -104,7 +148,7 @@ namespace WingingIt.UI
             {
                 if (nav.Left || nav.Right)
                 {
-                    ShowTab(!_trails);
+                    ShowTab((Tab)MenuMath.Step((int)_tab, nav.Left ? -1 : 1, TabNames.Length));
                     _focus = -1;
                 }
                 else if (nav.Down || nav.Confirm)
@@ -129,10 +173,21 @@ namespace WingingIt.UI
             if (index < 0 || index >= Count)
                 return;
             _focus = index;
-            if (_trails)
-                Shop.PressTrail(P, TrailCatalog.Current, Trails[index].id, ref _armed);
-            else
-                Shop.Press(P, SkinCatalog.Current, Skins[index].id, ref _armed);
+            switch (_tab)
+            {
+                case Tab.Trails:
+                    Shop.PressTrail(P, TrailCatalog.Current, Trails[index].id, ref _armed);
+                    break;
+                case Tab.Decals:
+                    Shop.PressDecal(P, DecalCatalog.Current, Decals[index].id, ref _armed);
+                    break;
+                case Tab.Blasts:
+                    Shop.PressExplosion(P, ExplosionCatalog.Current, Blasts[index].id, ref _armed);
+                    break;
+                default:
+                    Shop.Press(P, SkinCatalog.Current, Skins[index].id, ref _armed);
+                    break;
+            }
         }
 
         /// <summary>Draws the panel. True when the back arrow was clicked.</summary>
@@ -163,26 +218,36 @@ namespace WingingIt.UI
             for (int i = 0; i < n; i++)
             {
                 var r = new Rect(panel.x + 36f + i % Columns * (tileW + Gap), top + i / Columns * (TileH + Gap), tileW, TileH);
-                if (_trails)
-                    DrawTile(r, i, Trails[i], nav);
-                else
-                    DrawTile(r, i, Skins[i], stats, nav);
+                switch (_tab)
+                {
+                    case Tab.Trails: DrawTile(r, i, Trails[i], nav); break;
+                    case Tab.Blasts: DrawTile(r, i, Blasts[i], nav); break;
+                    case Tab.Decals: DrawTile(r, i, Decals[i], nav); break;
+                    default: DrawTile(r, i, Skins[i], stats, nav); break;
+                }
             }
             int f = Mathf.Max(0, _focus);
-            _g.Foot(panel, _trails ? FootNote(Trails[f]) : FootNote(Skins[f]),
+            string foot = _tab switch
+            {
+                Tab.Trails => FootNote(Trails[f]),
+                Tab.Blasts => FootNote(Blasts[f]),
+                Tab.Decals => FootNote(Decals[f]),
+                _ => FootNote(Skins[f]),
+            };
+            _g.Foot(panel, foot,
                 nav.Glyph("ENTER  BUY / EQUIP   Q E  PLANE", "A  BUY / EQUIP   LB RB  PLANE") ?? "");
             return back;
         }
 
-        /// <summary>SKINS and TRAILS: the open one bright and underlined, outlined while the keyboard focus is on the row.</summary>
+        /// <summary>SKINS, DECALS, TRAILS and BLASTS: the open one bright and underlined, outlined while the keyboard focus is on the row.</summary>
         void DrawTabs(Rect r)
         {
-            string[] names = { "SKINS", "TRAILS" };
+            var names = TabNames;
             float w = r.width / names.Length;
             for (int i = 0; i < names.Length; i++)
             {
                 var tab = new Rect(r.x + i * w, r.y, w, r.height);
-                bool open = (i == 1) == _trails;
+                bool open = i == (int)_tab;
                 bool hover = tab.Contains(Event.current.mousePosition);
                 var color = open ? Color.white : Alpha(White, hover ? 0.85f : 0.5f);
                 _g.Tracked(tab, names[i], _g.Item, 3f, TextAnchor.MiddleCenter, color);
@@ -191,7 +256,7 @@ namespace WingingIt.UI
                 if (open && _focus < 0)
                     _g.RoundStroke(tab, 8f, 1.5f, Alpha(Color.white, 0.8f));
                 if (GUI.Button(tab, GUIContent.none, GUIStyle.none) && !open)
-                    ShowTab(i == 1);
+                    ShowTab((Tab)i);
             }
         }
 
@@ -250,6 +315,12 @@ namespace WingingIt.UI
         void DrawTile(Rect r, int index, TrailCatalog.Trail trail, MenuNav nav) =>
             DrawTile(r, index, trail.id, trail.displayName, trail.price, Shop.OfferFor(P, trail), nav, s => DrawSwatch(s, trail));
 
+        void DrawTile(Rect r, int index, DecalCatalog.Decal decal, MenuNav nav) =>
+            DrawTile(r, index, decal.id, decal.displayName, decal.price, Shop.OfferFor(P, decal), nav, s => DrawSwatch(s, decal));
+
+        void DrawTile(Rect r, int index, ExplosionCatalog.Explosion blast, MenuNav nav) =>
+            DrawTile(r, index, blast.id, blast.displayName, blast.price, Shop.OfferFor(P, blast), nav, s => DrawSwatch(s, blast));
+
         /// <summary>
         /// The skin's look: its shop preview, else this class's skin texture over a neutral grey (the factory finish is the
         /// grey alone).
@@ -263,6 +334,22 @@ namespace WingingIt.UI
             var c = GUI.color;
             GUI.color = _g.Faded(Color.white);
             GUI.DrawTexture(r, texture, ScaleMode.ScaleAndCrop);
+            GUI.color = c;
+        }
+
+        /// <summary>The emblem itself, from the nose art atlas, centred on the factory grey ("no emblem" is the grey alone).</summary>
+        void DrawSwatch(Rect r, DecalCatalog.Decal decal)
+        {
+            _g.Fill(r, Body);
+            var catalog = DecalCatalog.Current;
+            if (!catalog.Draws(decal))
+                return;
+            var cell = catalog.CellRect(decal);
+            float side = r.height;
+            var c = GUI.color;
+            GUI.color = _g.Faded(Color.white);
+            GUI.DrawTextureWithTexCoords(new Rect(r.center.x - side / 2f, r.y, side, side), catalog.Atlas,
+                new Rect(cell.x, cell.y, cell.z, cell.w));
             GUI.color = c;
         }
 
@@ -295,6 +382,35 @@ namespace WingingIt.UI
             }
         }
 
+        /// <summary>
+        /// The blast's colours as a starburst on the sky: rays of chunky squares flung out from a bright centre, each ray
+        /// one of its colours (a team blast alternates both team colours).
+        /// </summary>
+        void DrawSwatch(Rect r, ExplosionCatalog.Explosion blast)
+        {
+            _g.Fill(r, _g.Faded(new Color(0.16f, 0.22f, 0.32f)));
+            var colors = blast.TeamTinted ? new[] { TeamColor(0), TeamColor(1) } : blast.swatch;
+            if (colors == null || colors.Length == 0)
+                return;
+            const int rays = 12, dots = 4;
+            var c0 = r.center;
+            float reach = r.height * 0.46f;
+            for (int i = 0; i < rays; i++)
+            {
+                float a = (i + 0.5f) / rays * Mathf.PI * 2f;
+                var dir = new Vector2(Mathf.Cos(a) * 1.5f, Mathf.Sin(a)); // wider than tall, like the tile
+                var color = colors[i % colors.Length];
+                for (int k = 1; k <= dots; k++)
+                {
+                    float t = k / (float)dots;
+                    float size = Mathf.Lerp(9f, 5f, t);
+                    var p = c0 + dir * (reach * t);
+                    _g.Fill(new Rect(p.x - size / 2f, p.y - size / 2f, size, size), _g.Faded(Alpha(color, Mathf.Lerp(1f, 0.55f, t))));
+                }
+            }
+            _g.Fill(new Rect(c0.x - 8f, c0.y - 8f, 16f, 16f), _g.Faded(Color.white));
+        }
+
         static Color TeamColor(int team) => PlaneVisuals.TeamColors != null ? PlaneVisuals.TeamColors(team)
             : team == 0 ? new Color(0.35f, 0.6f, 1f) : new Color(1f, 0.38f, 0.32f);
 
@@ -310,8 +426,14 @@ namespace WingingIt.UI
         string FootNote(SkinCatalog.Skin skin) =>
             FootNote(skin.id, skin.price, Shop.OfferFor(P, skin), "EVERY SKIN FITS ALL 4 PLANES");
 
+        string FootNote(DecalCatalog.Decal decal) =>
+            FootNote(decal.id, decal.price, Shop.OfferFor(P, decal), "NOSE ART GOES ON EVERY PLANE, OVER ANY SKIN");
+
         string FootNote(TrailCatalog.Trail trail) =>
             FootNote(trail.id, trail.price, Shop.OfferFor(P, trail), "TRAILS FLY BEHIND A HEALTHY PLANE");
+
+        string FootNote(ExplosionCatalog.Explosion blast) =>
+            FootNote(blast.id, blast.price, Shop.OfferFor(P, blast), "BLASTS GO OFF WHEN YOU ARE SHOT DOWN");
 
         string FootNote(string id, int price, ShopOffer offer, string otherwise) => offer switch
         {

@@ -150,7 +150,7 @@ Hard requirements that apply to every pack:
 | Barrel-roll streak / speed lines | *Not yet* |
 | Respawn / spawn-in shimmer | **Done**: `RespawnShimmer` sparkles and ring |
 | Ground target wreck | **Done** (extra): ground blast, then fire and a rising `WreckSmoke` column until it rebuilds |
-| Pickup/confetti (cosmetic explosion) *(later)* | |
+| Pickup/confetti (cosmetic explosion) | **Done 2026-11-05** as the cosmetic blasts: `BlastConfetti`, `BlastPoof`, `BlastFireworks`, `BlastTeam` (meshes `ConfettiA/B`, `Star`, `Pop`, `Poof` in `VFX.fbx`) |
 
 ## Pack 9: HUD & In-Game UI
 
@@ -195,9 +195,9 @@ Per [glass-menu-style-guide.html](../06-UI-UX/glass-menu-style-guide.html).
 | Asset | Notes |
 |---|---|
 | Plane skins/paint jobs (camo, chrome, candy stripes, shark mouth...) | Texture-only, per class UV |
-| Decals / nose art / numbers | Atlas |
+| Decals / nose art / numbers | **Nose art done 2026-11-05**: 7 emblems in one atlas (`Art/Textures/Decals/NoseArt.png`, `ArtSource/Decals/build_decals.py`), on a third UV set per class (`Model.nose_layout`); numbers not done |
 | Smoke trail variants (rainbow, sparkle, team-tint) | Particle materials |
-| Destruction effects (confetti, "POOF") | |
+| Destruction effects (confetti, "POOF") | **Done 2026-11-05**: Classic, Team Colors, Poof, Confetti, Fireworks (`Profile/ExplosionCatalog`) |
 | Pilot avatars / helmets | |
 | Titles / badges ("Ace", "Mechanic", "Untouchable") | |
 | Kill banners / calling cards | |

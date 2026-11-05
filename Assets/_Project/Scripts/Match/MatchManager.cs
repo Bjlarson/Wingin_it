@@ -485,14 +485,17 @@ namespace WingingIt.Match
             ApplyEquippedSkin();
         }
 
-        /// <summary>The player's plane wears the profile's equipped skin and trail, in the hangar and in the match.</summary>
+        /// <summary>The player's plane wears the profile's equipped skin, nose art, trail and blast, in the hangar and in the match.</summary>
         void ApplyEquippedSkin()
         {
             if (player != null && player.TryGetComponent(out PlaneVisuals visuals))
             {
                 visuals.SkinId = PlayerProfile.Current.EquippedSkin;
+                visuals.DecalId = PlayerProfile.Current.EquippedDecal;
                 visuals.TrailId = PlayerProfile.Current.EquippedTrail;
                 visuals.PreviewTrail = false;
+                visuals.ExplosionId = PlayerProfile.Current.EquippedExplosion;
+                visuals.PreviewExplosion = null;
             }
         }
 
@@ -883,9 +886,38 @@ namespace WingingIt.Match
             if (player.TryGetComponent(out PlaneVisuals visuals))
             {
                 visuals.SkinId = skinId;
+                visuals.DecalId = PlayerProfile.Current.EquippedDecal;
                 visuals.TrailId = PlayerProfile.Current.EquippedTrail;
                 visuals.PreviewTrail = false;
+                visuals.PreviewExplosion = null;
             }
+        }
+
+        /// <summary>
+        /// The shop's DECALS tab: the hangar plane (<see cref="Classes"/>[<paramref name="classIndex"/>], in the equipped
+        /// skin) wears <paramref name="decalId"/>'s nose art, owned or not. <see cref="EndSkinPreview"/> puts the equipped one back.
+        /// </summary>
+        public void PreviewDecal(int classIndex, string decalId)
+        {
+            PreviewSkin(classIndex, PlayerProfile.Current.EquippedSkin);
+            if (_dismissed || !_parked || IsLoadingMap || _clock.Phase != MatchPhase.Menu || player == null)
+                return;
+            if (player.TryGetComponent(out PlaneVisuals visuals))
+                visuals.DecalId = decalId;
+        }
+
+        /// <summary>
+        /// The shop's BLASTS tab: the hangar plane (<see cref="Classes"/>[<paramref name="classIndex"/>], in the equipped
+        /// skin) has <paramref name="explosionId"/> going off over it every few seconds, owned or not. <see cref="EndSkinPreview"/>
+        /// ends it too.
+        /// </summary>
+        public void PreviewExplosion(int classIndex, string explosionId)
+        {
+            PreviewSkin(classIndex, PlayerProfile.Current.EquippedSkin);
+            if (_dismissed || !_parked || IsLoadingMap || _clock.Phase != MatchPhase.Menu || player == null)
+                return;
+            if (player.TryGetComponent(out PlaneVisuals visuals))
+                visuals.PreviewExplosion = explosionId;
         }
 
         /// <summary>
@@ -905,7 +937,7 @@ namespace WingingIt.Match
             }
         }
 
-        /// <summary>Leaving the shop: the hangar shows the class picked last in the equipped skin and trail again (no ribbon).</summary>
+        /// <summary>Leaving the shop: the hangar shows the class picked last in the equipped skin, nose art and trail again (no ribbon, no blasts).</summary>
         public void EndSkinPreview()
         {
             if (_parked && player != null && IsClass(s_classIndex) && player.Stats != classes[s_classIndex])
