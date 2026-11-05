@@ -62,7 +62,7 @@ Back is always Esc / gamepad B / the panel's back arrow, and it never skips a le
 
 Title "WINGING IT" above the panel; the build version in the bottom corner. No splash screens beyond the Unity one.
 
-Everything else stays out of the way: a small **gear** icon bottom right opens Settings, and on PC a small **QUIT** text sits beside it (mobile has no quit). **HANGAR** (cosmetics, prize machine) joins this menu in Phase 9, when the garage screen exists; that's a later change, nothing here depends on it.
+Everything else stays out of the way: a small **gear** icon bottom right opens Settings, and on PC a small **QUIT** text sits beside it (mobile has no quit). **HANGAR** (cosmetics, prize machine) joined this menu in Phase 9 (built 2026-11-05) as the second row, between PLAY and PILOT, in place of the Phase 9a SHOP row: see [Hangar](#hangar-decided-2026-11-05).
 
 ## Game Mode Select
 
@@ -87,6 +87,15 @@ The existing four cards (stats, loadout, ability, ON YOUR TEAM n), restyled to t
 - Esc / B goes back to the map screen.
 
 The respawn and home-airfield pickers stay as built ([aircraft-classes](../02-Mechanics/aircraft-classes.md#class-selection)). Added 2026-10-20: while dead with more than one field to spawn at (Airfield Domination), a SPAWN AT row of field buttons (HOME first, then held fields) sits under the class cards; click one or press TAB / Shift+TAB.
+
+## Hangar (decided 2026-11-05)
+
+The garage / locker screen. **HANGAR** on the main menu replaces the Phase 9a SHOP row and opens one glass panel (`UI/HangarPanel`) in two sections, picked in its header (LOADOUT · SHOP, the open one bright); the prize machine joins as a third section.
+
+- **LOADOUT** (where it opens) is the garage: a tab per cosmetic slot (SKIN, NOSE ART, TRAIL, BLAST), each naming what's worn there with an owned / listed count ("SKIN 5/13 · TIGER"), and a grid of **only the things the player owns** in that slot, in shop order with the out-of-the-box choice first (`Profile/Locker`). One press equips. The grid ends in a **SHOP** tile ("8 MORE", or ALL OWNED) that opens the shop on the same tab, on the first thing still to buy.
+- **SHOP** is the Phase 9a buy grid unchanged: every skin, emblem, trail or blast with its price, arm-then-buy, owned ones still equip.
+- Both share the ‹ class › row (Q / E, LB / RB) and the hangar plane preview (skin, nose art, trail ribbon, blast). Keyboard / gamepad: ↑ from the top row of tiles reaches the slot tabs, ↑ again the sections; ← / → there switch them. Back leaves the hangar from either section.
+- A long grid (13 skins) shrinks its tiles to fit the screen instead of running off it.
 
 ## In-Match Menu
 

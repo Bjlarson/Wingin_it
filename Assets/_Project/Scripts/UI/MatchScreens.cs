@@ -45,12 +45,12 @@ namespace WingingIt.UI
             Map,
             /// <summary>The PILOT screen: suit, helmet and canopy, previewed on the menu pilot.</summary>
             Pilot,
-            /// <summary>The SHOP screen: plane skins, previewed on the hangar plane.</summary>
-            Shop,
+            /// <summary>The HANGAR screen: the LOADOUT (equip what you own) and the SHOP, previewed on the hangar plane.</summary>
+            Hangar,
         }
 
-        // Main menu rows (keyboard / gamepad focus): PLAY, SHOP, PILOT, then the gear and QUIT in the corner.
-        const int MainPlay = 0, MainShop = 1, MainPilot = 2, MainSettings = 3, MainQuit = 4;
+        // Main menu rows (keyboard / gamepad focus): PLAY, HANGAR, PILOT, then the gear and QUIT in the corner.
+        const int MainPlay = 0, MainHangar = 1, MainPilot = 2, MainSettings = 3, MainQuit = 4;
         // In-match menu rows.
         const int MenuResume = 0, MenuSettings = 1, MenuLeave = 2;
 
@@ -58,7 +58,7 @@ namespace WingingIt.UI
         readonly MenuNav _nav = new();
         SettingsPanel _settings;
         PilotPanel _pilot;
-        ShopPanel _shop;
+        HangarPanel _hangar;
         bool _settingsOpen;
         Front _front;
         int _focus;
@@ -86,7 +86,7 @@ namespace WingingIt.UI
             useGUILayout = false; // no GUILayout here: skips IMGUI's layout pass
             _settings = new SettingsPanel(_g, actions);
             _pilot = new PilotPanel(_g);
-            _shop = new ShopPanel(_g);
+            _hangar = new HangarPanel(_g);
             _cards = GameModeInfo.MenuCards(Debug.isDebugBuild);
         }
 
@@ -149,18 +149,18 @@ namespace WingingIt.UI
                     ClosePilot();
                 return;
             }
-            if (_front == Front.Shop)
+            if (_front == Front.Hangar)
             {
-                if (_shop.HandleInput(_nav, match.Classes.Count))
-                    CloseShop();
-                else if (_shop.OnTrails)
-                    match.PreviewTrail(_shop.ClassIndex, _shop.FocusedTrail);
-                else if (_shop.OnExplosions)
-                    match.PreviewExplosion(_shop.ClassIndex, _shop.FocusedExplosion);
-                else if (_shop.OnDecals)
-                    match.PreviewDecal(_shop.ClassIndex, _shop.FocusedDecal);
+                if (_hangar.HandleInput(_nav, match.Classes.Count))
+                    CloseHangar();
+                else if (_hangar.OnTrails)
+                    match.PreviewTrail(_hangar.ClassIndex, _hangar.FocusedTrail);
+                else if (_hangar.OnExplosions)
+                    match.PreviewExplosion(_hangar.ClassIndex, _hangar.FocusedExplosion);
+                else if (_hangar.OnDecals)
+                    match.PreviewDecal(_hangar.ClassIndex, _hangar.FocusedDecal);
                 else
-                    match.PreviewSkin(_shop.ClassIndex, _shop.FocusedSkin);
+                    match.PreviewSkin(_hangar.ClassIndex, _hangar.FocusedSkin);
                 return;
             }
             if (_front == Front.Main)
@@ -226,8 +226,8 @@ namespace WingingIt.UI
                     if (menuCamera != null)
                         menuCamera.PullBack();
                     break;
-                case MainShop:
-                    OpenShop();
+                case MainHangar:
+                    OpenHangar();
                     break;
                 case MainPilot:
                     OpenPilot();
@@ -270,17 +270,17 @@ namespace WingingIt.UI
                 MenuPilot.Current.Showcase = false;
         }
 
-        /// <summary>SHOP: the hangar plane wears the highlighted skin; the camera keeps circling it.</summary>
-        void OpenShop()
+        /// <summary>HANGAR, on its LOADOUT: the hangar plane wears the highlighted cosmetic; the camera keeps circling it.</summary>
+        void OpenHangar()
         {
-            _front = Front.Shop;
-            _shop.Open(match.SelectedClass);
+            _front = Front.Hangar;
+            _hangar.Open(match.SelectedClass);
         }
 
-        void CloseShop()
+        void CloseHangar()
         {
             _front = Front.Main;
-            _focus = MainShop;
+            _focus = MainHangar;
             match.EndSkinPreview();
         }
 
@@ -547,8 +547,8 @@ namespace WingingIt.UI
                         DrawMainMenu(width);
                     else if (_front == Front.Pilot)
                         DrawPilot(width);
-                    else if (_front == Front.Shop)
-                        DrawShop(width);
+                    else if (_front == Front.Hangar)
+                        DrawHangar(width);
                     else if (_front == Front.Map)
                         DrawMaps(width);
                     else
@@ -647,11 +647,11 @@ namespace WingingIt.UI
             HoverFocus(play, MainPlay, ref _focus);
             if (_g.Button(play, "PLAY", _nav.Glyph("ENTER", "A"), _focus == MainPlay, false, false))
                 ActivateMain(MainPlay);
-            var shop = new Rect(panel.x, play.yMax, panel.width, 56f);
-            HoverFocus(shop, MainShop, ref _focus);
-            if (_g.Button(shop, "SHOP", null, _focus == MainShop, false, true))
-                ActivateMain(MainShop);
-            var pilot = new Rect(panel.x, shop.yMax, panel.width, 56f);
+            var hangar = new Rect(panel.x, play.yMax, panel.width, 56f);
+            HoverFocus(hangar, MainHangar, ref _focus);
+            if (_g.Button(hangar, "HANGAR", null, _focus == MainHangar, false, true))
+                ActivateMain(MainHangar);
+            var pilot = new Rect(panel.x, hangar.yMax, panel.width, 56f);
             HoverFocus(pilot, MainPilot, ref _focus);
             if (_g.Button(pilot, "PILOT", null, _focus == MainPilot, false, true))
                 ActivateMain(MainPilot);
@@ -699,10 +699,10 @@ namespace WingingIt.UI
                 ClosePilot();
         }
 
-        void DrawShop(float width)
+        void DrawHangar(float width)
         {
-            if (_shop.Draw(width, _height, _nav, OpenGlow(), match.Classes))
-                CloseShop();
+            if (_hangar.Draw(width, _height, _nav, OpenGlow(), match.Classes))
+                CloseHangar();
         }
 
         /// <summary>A small round glass button holding an icon. True when clicked.</summary>
