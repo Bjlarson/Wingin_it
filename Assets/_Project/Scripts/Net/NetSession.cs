@@ -378,7 +378,7 @@ namespace WingingIt.Net
 
         /// <summary>
         /// Server, the start of play: every plane fresh, as offline. Outside an air-start arena each team files up
-        /// beside its home runway (<see cref="Airfield.RunwaySpawnSlot"/>), the class slowest to flying speed at the back
+        /// on its home runway (<see cref="Airfield.RunwaySpawnSlot"/>), the slowest class (top speed) at the back
         /// (<see cref="SpawnRules.TakeoffOrder"/>), and rolls at full throttle at once; a team with no open home field,
         /// and planes past the file's slots, get the air spawn.
         /// </summary>
@@ -405,13 +405,13 @@ namespace WingingIt.Net
                     flying += list.Count;
                     continue;
                 }
-                var seconds = new List<float>();
+                var speeds = new List<float>();
                 foreach (var plane in list)
                 {
                     var stats = plane.Plane.Stats;
-                    seconds.Add(stats != null ? SpawnRules.SecondsToFlyingSpeed(stats.stallSpeed, stats.acceleration) : 0f);
+                    speeds.Add(stats != null ? stats.maxSpeed : 0f);
                 }
-                var order = SpawnRules.TakeoffOrder(seconds);
+                var order = SpawnRules.TakeoffOrder(speeds);
                 for (int slot = 0; slot < order.Count; slot++)
                     list[order[slot]].ServerRespawnNow(slot < Airfield.RunwaySpawnSlots ? home.RunwaySpawnSlot(slot) : null);
                 foreach (var plane in list)

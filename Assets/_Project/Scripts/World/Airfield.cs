@@ -14,10 +14,8 @@ namespace WingingIt.World
     public class Airfield : MonoBehaviour
     {
         public const int Neutral = -1;
-        /// <summary>Planes that can wait for takeoff at once, in a file beside the runway (see <see cref="RunwaySpawnSlot"/>).</summary>
+        /// <summary>Planes that can wait for takeoff at once, in a file down the runway (see <see cref="RunwaySpawnSlot"/>).</summary>
         public const int RunwaySpawnSlots = 9;
-        /// <summary>How far (m) off the runway's left edge the takeoff file's centreline is: a Heavy's half span and room to spare.</summary>
-        public const float RunwayHoldOffset = 16f;
         /// <summary>Gap (m) between planes in the takeoff file, further down the runway.</summary>
         public const float RunwaySlotSpacing = 30f;
         /// <summary>Planes that can appear over the field at once: rows of three in the air (see <see cref="AirSpawnSlot"/>).</summary>
@@ -197,17 +195,17 @@ namespace WingingIt.World
         }
 
         /// <summary>
-        /// Where the <paramref name="slot"/>th plane waiting to take off is parked: on the flat ground just off the
-        /// runway's left edge (the side without buildings), level with the runway spawn, then one after another further
-        /// down. All face down the runway, so a plane rolls out and turns onto it (or lifts off beside it), and nobody
-        /// waits on the strip planes are landing on. Slots past <see cref="RunwaySpawnSlots"/> wrap around.
+        /// Where the <paramref name="slot"/>th plane waiting to take off is parked: on the runway's centreline, level with
+        /// the runway spawn, then one after another further down (slot 0 at the back of the file, the highest at the
+        /// front). All face down the runway, so each rolls straight down it. Slots past <see cref="RunwaySpawnSlots"/>
+        /// wrap around.
         /// </summary>
         public Pose RunwaySpawnSlot(int slot)
         {
             Transform spawn = runwaySpawn != null ? runwaySpawn : transform;
             slot = ((slot % RunwaySpawnSlots) + RunwaySpawnSlots) % RunwaySpawnSlots;
             Vector3 local = transform.InverseTransformPoint(spawn.position);
-            float x = -(runwaySize.x * 0.5f + RunwayHoldOffset) - local.x;
+            float x = -local.x; // onto the centreline, wherever the spawn sits across the strip
             Vector3 offset = transform.right * x + RunwayDirection * (slot * RunwaySlotSpacing);
             return new Pose(spawn.position + offset, Quaternion.LookRotation(RunwayDirection));
         }

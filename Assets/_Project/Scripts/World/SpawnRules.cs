@@ -5,7 +5,7 @@ namespace WingingIt.World
 {
     /// <summary>
     /// The pure rules behind where planes appear (Design/02-Mechanics/flight-model.md#spawning): an air respawn over its
-    /// field, facing the map's middle, clear of the ground; and the order a team files up beside the runway for the
+    /// field, facing the map's middle, clear of the ground; and the order a team files up on the runway for the
     /// opening takeoff. Also the ground probe the placement (and the map's pieces) measure clearance with.
     /// </summary>
     public static class SpawnRules
@@ -52,22 +52,19 @@ namespace WingingIt.World
             return Mathf.Min(height, ceiling - CeilingMargin);
         }
 
-        /// <summary>Seconds a class takes from a standstill to flying speed at full throttle.</summary>
-        public static float SecondsToFlyingSpeed(float stallSpeed, float acceleration) => stallSpeed / Mathf.Max(0.1f, acceleration);
-
         /// <summary>
-        /// The order a team takes the takeoff file in (indices into <paramref name="secondsToFly"/>): the slowest to
-        /// flying speed first, so it gets slot 0 at the back of the file with the most room, and the quickest at the
-        /// front, where it pulls away from the plane behind instead of running into it. Ties keep their order.
+        /// The order a team takes the takeoff file in (indices into <paramref name="topSpeeds"/>): the slowest class
+        /// first, so it gets slot 0 at the back of the file, and the fastest at the front, where it pulls away from the
+        /// plane behind instead of running into it. Ties keep their order.
         /// </summary>
-        public static List<int> TakeoffOrder(IReadOnlyList<float> secondsToFly)
+        public static List<int> TakeoffOrder(IReadOnlyList<float> topSpeeds)
         {
             var order = new List<int>();
-            for (int i = 0; i < secondsToFly.Count; i++)
+            for (int i = 0; i < topSpeeds.Count; i++)
                 order.Add(i);
             order.Sort((a, b) =>
             {
-                int bySpeed = secondsToFly[b].CompareTo(secondsToFly[a]);
+                int bySpeed = topSpeeds[a].CompareTo(topSpeeds[b]);
                 return bySpeed != 0 ? bySpeed : a.CompareTo(b);
             });
             return order;

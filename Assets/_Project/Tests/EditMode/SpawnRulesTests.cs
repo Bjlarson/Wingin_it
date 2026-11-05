@@ -44,10 +44,9 @@ namespace WingingIt.Tests
         }
 
         [Test]
-        public void TakeoffOrder_SlowestToFlyingSpeedAtTheBack_TiesKeepTheirOrder()
+        public void TakeoffOrder_SlowestAtTheBack_FastestInFront_TiesKeepTheirOrder()
         {
-            float fighter = SpawnRules.SecondsToFlyingSpeed(32f, 22f), heavy = SpawnRules.SecondsToFlyingSpeed(28f, 14f),
-                interceptor = SpawnRules.SecondsToFlyingSpeed(40f, 30f);
+            const float fighter = 110f, heavy = 85f, interceptor = 140f; // top speeds
             var order = SpawnRules.TakeoffOrder(new[] { fighter, interceptor, heavy, fighter });
             CollectionAssert.AreEqual(new[] { 2, 0, 3, 1 }, order, "Heavy in slot 0 (the back), the Fighters in join order, the Interceptor up front");
         }

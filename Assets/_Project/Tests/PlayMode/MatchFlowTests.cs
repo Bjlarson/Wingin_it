@@ -195,6 +195,16 @@ namespace WingingIt.Tests
                 var home = Airfield.HomeOf(plane.Team);
                 Assert.IsTrue(Enumerable.Range(0, Airfield.RunwaySpawnSlots).Any(s => Vector3.Distance(Flat(home.RunwaySpawnSlot(s).position), Flat(plane.Position)) < 1f),
                     $"{plane.name} is in its home's takeoff file");
+                Assert.IsTrue(home.IsOverRunway(plane.Position), $"{plane.name} is on the runway");
+            }
+            foreach (int team in new[] { 0, 1 })
+            {
+                var home = Airfield.HomeOf(team);
+                var file = PlaneController.All.Where(p => p.Team == team)
+                    .OrderBy(p => Vector3.Dot(p.Position, home.RunwayDirection)).ToList(); // back to front
+                for (int i = 1; i < file.Count; i++)
+                    Assert.LessOrEqual(file[i - 1].Stats.maxSpeed, file[i].Stats.maxSpeed,
+                        $"team {team}: {file[i - 1].name} ({file[i - 1].Stats.displayName}) is behind {file[i].name} ({file[i].Stats.displayName})");
             }
             Vector3 frozen = _roster.Bots[0].transform.position;
             yield return null;
@@ -209,6 +219,12 @@ namespace WingingIt.Tests
             Assert.IsTrue(_player.GetComponent<PlayerFlightInput>().enabled);
             Assert.IsNotNull(Object.FindAnyObjectByType<FlightHUD>(), "flight HUD back");
             Assert.AreEqual(16, _match.Score.Pilots.Count, "everyone on the scoreboard");
+
+            t = Time.time;
+            while (Time.time - t < 8f)
+                yield return null;
+            foreach (var pilot in _match.Score.Pilots)
+                Assert.AreEqual(0, pilot.Deaths, $"{pilot.Name} crashed in the opening takeoff");
         }
 
         [UnityTest]

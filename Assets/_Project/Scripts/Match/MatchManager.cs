@@ -963,8 +963,8 @@ namespace WingingIt.Match
 
         /// <summary>
         /// The opening takeoff, in every mode but an air-start arena's (Ram Royale's ring): each team's planes, the
-        /// player's and the bots, parked in the takeoff file beside its home runway (<see cref="Airfield.RunwaySpawnSlot"/>,
-        /// a carrier's down its deck), the class slowest to flying speed at the back and the quickest at the front
+        /// player's and the bots, parked in the takeoff file down its home runway (<see cref="Airfield.RunwaySpawnSlot"/>,
+        /// a carrier's down its deck), the slowest class (top speed) at the back and the fastest at the front
         /// (<see cref="SpawnRules.TakeoffOrder"/>). They roll at GO (<see cref="StartTakeoffRolls"/>). A team with no open
         /// home field, planes past the file's slots and planes the mode starts somewhere of its own keep their spawn.
         /// True if the player is in a file.
@@ -988,13 +988,13 @@ namespace WingingIt.Match
                 var home = Airfield.HomeOf(team);
                 if (home == null || !home.IsOpen || home.RunwaySpawn == null)
                     continue;
-                var seconds = new List<float>();
+                var speeds = new List<float>();
                 foreach (var r in planes)
                 {
                     var stats = r.GetComponent<PlaneController>().Stats;
-                    seconds.Add(stats != null ? SpawnRules.SecondsToFlyingSpeed(stats.stallSpeed, stats.acceleration) : 0f);
+                    speeds.Add(stats != null ? stats.maxSpeed : 0f);
                 }
-                var order = SpawnRules.TakeoffOrder(seconds);
+                var order = SpawnRules.TakeoffOrder(speeds);
                 for (int slot = 0; slot < order.Count && slot < Airfield.RunwaySpawnSlots; slot++)
                 {
                     var respawner = planes[order[slot]];
