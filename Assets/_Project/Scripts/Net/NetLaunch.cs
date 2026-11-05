@@ -61,6 +61,8 @@ namespace WingingIt.Net
             public int ClassIndex;
             /// <summary>The skin to fly in place of the profile's equipped one (test clients on one PC share a profile).</summary>
             public string Skin;
+            /// <summary>The smoke trail to fly in place of the profile's equipped one (test clients, as <see cref="Skin"/>).</summary>
+            public string Trail;
             public bool NoLagComp;
             /// <summary>Server: planes per team, bots filling the places players don't (-1: the scene's).</summary>
             public int TeamSize;
@@ -88,6 +90,10 @@ namespace WingingIt.Net
         /// <summary>The skin this peer's player flies: <see cref="Options.Skin"/>, else the profile's equipped one.</summary>
         public static string EquippedSkin =>
             !string.IsNullOrEmpty(Current.Skin) ? Current.Skin : Profile.PlayerProfile.Current.EquippedSkin;
+
+        /// <summary>The trail this peer's player flies: <see cref="Options.Trail"/>, else the profile's equipped one.</summary>
+        public static string EquippedTrail =>
+            !string.IsNullOrEmpty(Current.Trail) ? Current.Trail : Profile.PlayerProfile.Current.EquippedTrail;
 
         /// <summary>From the main menu: open the network scene as a client of <paramref name="address"/>, flying <paramref name="classIndex"/>.</summary>
         public static void Join(string address, ushort port, int classIndex)
@@ -158,6 +164,7 @@ namespace WingingIt.Net
                             o.ClassIndex = classIndex;
                         break;
                     case "-skin": o.Skin = next; break;
+                    case "-trail": o.Trail = next; break;
                     case "-nolagcomp": o.NoLagComp = true; break;
                     case "-teamsize":
                         if (int.TryParse(next, out int teamSize))

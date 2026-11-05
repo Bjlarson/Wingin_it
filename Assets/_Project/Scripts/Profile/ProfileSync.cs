@@ -201,7 +201,7 @@ namespace WingingIt.Profile
         /// <item>A guest save meeting an existing cloud copy (account linking, later): the guest's coins and XP are added
         /// to the cloud's.</item>
         /// </list>
-        /// Skins owned on either side are kept unless the local save is another player's: a bought skin is never lost.
+        /// Skins and trails owned on either side are kept unless the local save is another player's: a bought skin is never lost.
         /// Likewise the same player's XP is the higher of the two copies, so a level is never lost either.
         /// </summary>
         /// <param name="push">True when the cloud copy should be replaced with the result.</param>
@@ -234,6 +234,9 @@ namespace WingingIt.Profile
                 result.revision = Math.Max(local.revision, cloud.revision) + 1;
                 if (Owned(local, local.equippedSkin) && local.equippedSkin != PlayerProfile.DefaultSkinId)
                     result.equippedSkin = local.equippedSkin;
+                if (local.ownedTrails != null && local.ownedTrails.Contains(local.equippedTrail)
+                    && local.equippedTrail != PlayerProfile.NoTrailId)
+                    result.equippedTrail = local.equippedTrail;
             }
             else
             {
@@ -243,6 +246,9 @@ namespace WingingIt.Profile
             }
             result.playerId = playerId;
             result.ownedSkins = Union(cloud.ownedSkins, local.ownedSkins);
+            // "none" is always owned, so it's left implied: a cloud copy from before trails (no list) then needs no upload
+            result.ownedTrails = Union(cloud.ownedTrails, local.ownedTrails);
+            result.ownedTrails.Remove(PlayerProfile.NoTrailId);
             push = ToJson(result) != cloudJson;
             return result;
         }

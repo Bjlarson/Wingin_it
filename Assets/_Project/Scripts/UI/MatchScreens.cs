@@ -153,6 +153,8 @@ namespace WingingIt.UI
             {
                 if (_shop.HandleInput(_nav, match.Classes.Count))
                     CloseShop();
+                else if (_shop.OnTrails)
+                    match.PreviewTrail(_shop.ClassIndex, _shop.FocusedTrail);
                 else
                     match.PreviewSkin(_shop.ClassIndex, _shop.FocusedSkin);
                 return;

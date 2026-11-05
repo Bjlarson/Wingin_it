@@ -485,11 +485,15 @@ namespace WingingIt.Match
             ApplyEquippedSkin();
         }
 
-        /// <summary>The player's plane wears the profile's equipped skin, in the hangar and in the match.</summary>
+        /// <summary>The player's plane wears the profile's equipped skin and trail, in the hangar and in the match.</summary>
         void ApplyEquippedSkin()
         {
             if (player != null && player.TryGetComponent(out PlaneVisuals visuals))
+            {
                 visuals.SkinId = PlayerProfile.Current.EquippedSkin;
+                visuals.TrailId = PlayerProfile.Current.EquippedTrail;
+                visuals.PreviewTrail = false;
+            }
         }
 
         void OnDisable()
@@ -877,10 +881,31 @@ namespace WingingIt.Match
                 player.SpawnOnGround(spot.position, spot.rotation);
             }
             if (player.TryGetComponent(out PlaneVisuals visuals))
+            {
                 visuals.SkinId = skinId;
+                visuals.TrailId = PlayerProfile.Current.EquippedTrail;
+                visuals.PreviewTrail = false;
+            }
         }
 
-        /// <summary>Leaving the shop: the hangar shows the class picked last in the equipped skin again.</summary>
+        /// <summary>
+        /// The shop's TRAILS tab: the hangar plane (<see cref="Classes"/>[<paramref name="classIndex"/>], in the equipped
+        /// skin) shows <paramref name="trailId"/> as a still ribbon behind its tail, owned or not. <see cref="EndSkinPreview"/>
+        /// ends it too.
+        /// </summary>
+        public void PreviewTrail(int classIndex, string trailId)
+        {
+            PreviewSkin(classIndex, PlayerProfile.Current.EquippedSkin);
+            if (_dismissed || !_parked || IsLoadingMap || _clock.Phase != MatchPhase.Menu || player == null)
+                return;
+            if (player.TryGetComponent(out PlaneVisuals visuals))
+            {
+                visuals.TrailId = trailId;
+                visuals.PreviewTrail = true;
+            }
+        }
+
+        /// <summary>Leaving the shop: the hangar shows the class picked last in the equipped skin and trail again (no ribbon).</summary>
         public void EndSkinPreview()
         {
             if (_parked && player != null && IsClass(s_classIndex) && player.Stats != classes[s_classIndex])

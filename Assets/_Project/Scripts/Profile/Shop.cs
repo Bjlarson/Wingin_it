@@ -2,7 +2,7 @@ using System;
 
 namespace WingingIt.Profile
 {
-    /// <summary>What a skin's shop tile offers the player.</summary>
+    /// <summary>What a skin's or trail's shop tile offers the player.</summary>
     public enum ShopOffer
     {
         /// <summary>Worn now.</summary>
@@ -28,12 +28,23 @@ namespace WingingIt.Profile
                 throw new ArgumentNullException(nameof(profile));
             if (skin == null)
                 throw new ArgumentNullException(nameof(skin));
-            if (profile.EquippedSkin == skin.id)
-                return ShopOffer.Equipped;
-            if (profile.Owns(skin.id))
-                return ShopOffer.Owned;
-            return profile.Coins >= Math.Max(0, skin.price) ? ShopOffer.Buy : ShopOffer.TooDear;
+            return Offer(profile, profile.EquippedSkin == skin.id, profile.Owns(skin.id), skin.price);
         }
+
+        public static ShopOffer OfferFor(PlayerProfile profile, TrailCatalog.Trail trail)
+        {
+            if (profile == null)
+                throw new ArgumentNullException(nameof(profile));
+            if (trail == null)
+                throw new ArgumentNullException(nameof(trail));
+            return Offer(profile, profile.EquippedTrail == trail.id, profile.OwnsTrail(trail.id), trail.price);
+        }
+
+        static ShopOffer Offer(PlayerProfile profile, bool equipped, bool owned, int price) =>
+            equipped ? ShopOffer.Equipped
+            : owned ? ShopOffer.Owned
+            : profile.Coins >= Math.Max(0, price) ? ShopOffer.Buy
+            : ShopOffer.TooDear;
 
         /// <summary>
         /// A press on <paramref name="skinId"/>'s tile. <paramref name="armed"/> is the skin waiting for its confirming
@@ -52,23 +63,43 @@ namespace WingingIt.Profile
                 armed = null;
                 return false;
             }
-            switch (OfferFor(profile, skin))
+            return Press(OfferFor(profile, skin), skin.id, skin.price, ref armed,
+                () => profile.Equip(skin.id), () => catalog.TryBuy(profile, skin.id));
+        }
+
+        /// <summary>A press on <paramref name="trailId"/>'s tile: the same rules as a skin's (<see cref="Press(PlayerProfile, SkinCatalog, string, ref string)"/>).</summary>
+        public static bool PressTrail(PlayerProfile profile, TrailCatalog catalog, string trailId, ref string armed)
+        {
+            if (profile == null)
+                throw new ArgumentNullException(nameof(profile));
+            if (catalog == null)
+                throw new ArgumentNullException(nameof(catalog));
+            var trail = catalog.Find(trailId) ?? (trailId == PlayerProfile.NoTrailId ? catalog.None : null);
+            if (trail == null)
             {
-                case ShopOffer.Equipped:
-                    armed = null;
-                    return false;
+                armed = null;
+                return false;
+            }
+            return Press(OfferFor(profile, trail), trail.id, trail.price, ref armed,
+                () => profile.EquipTrail(trail.id), () => catalog.TryBuy(profile, trail.id));
+        }
+
+        static bool Press(ShopOffer offer, string id, int price, ref string armed, Func<bool> equip, Func<bool> buy)
+        {
+            switch (offer)
+            {
                 case ShopOffer.Owned:
                     armed = null;
-                    return profile.Equip(skin.id);
+                    return equip();
                 case ShopOffer.Buy:
-                    if (skin.price > 0 && armed != skin.id)
+                    if (price > 0 && armed != id)
                     {
-                        armed = skin.id; // the price shows as CONFIRM until the next press
+                        armed = id; // the price shows as CONFIRM until the next press
                         return false;
                     }
                     armed = null;
-                    return catalog.TryBuy(profile, skin.id) && profile.Equip(skin.id);
-                default:
+                    return buy() && equip();
+                default: // already worn, or too dear
                     armed = null;
                     return false;
             }

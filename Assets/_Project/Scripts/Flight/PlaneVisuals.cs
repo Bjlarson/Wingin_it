@@ -124,6 +124,7 @@ namespace WingingIt.Flight
         List<Renderer> _discs;
         Color _teamColor;
         bool _teamTinted;
+        PlaneTrail _trail;
 
         void Reset() => plane = GetComponent<PlaneController>();
 
@@ -139,6 +140,7 @@ namespace WingingIt.Flight
             plane.Crashed += OnCrashed;
             plane.Respawned += OnRespawned;
             plane.TouchedDown += OnTouchedDown;
+            _trail ??= new PlaneTrail(plane.transform);
             ApplyClassLook();
         }
 
@@ -191,6 +193,31 @@ namespace WingingIt.Flight
                 ApplySkin();
             }
         }
+
+        /// <summary>The smoke trail this plane flies (an id from <see cref="TrailCatalog"/>; unknown ones fly none).</summary>
+        public string TrailId
+        {
+            get => _trail?.Id ?? PlayerProfile.NoTrailId;
+            set
+            {
+                _trail ??= new PlaneTrail(plane != null ? plane.transform : transform);
+                _trail.Id = value;
+            }
+        }
+
+        /// <summary>The shop: the parked plane shows its trail as a still ribbon behind the tail.</summary>
+        public bool PreviewTrail
+        {
+            get => _trail != null && _trail.Preview;
+            set
+            {
+                _trail ??= new PlaneTrail(plane != null ? plane.transform : transform);
+                _trail.Preview = value;
+            }
+        }
+
+        /// <summary>Whether the cosmetic trail is streaming now.</summary>
+        public bool TrailEmitting => _trail != null && _trail.IsEmitting;
 
         /// <summary>The flown class's control surfaces (empty for the placeholder boxes).</summary>
         public IReadOnlyList<ControlSurface> ControlSurfaces => _surfaces ?? System.Array.Empty<ControlSurface>();
@@ -248,6 +275,28 @@ namespace WingingIt.Flight
             UpdateDamageSmoke();
             UpdateGear();
             UpdateTeamColor();
+            UpdateTrail();
+        }
+
+        /// <summary>The cosmetic trail streams only while <see cref="PlaneTrail.ShouldEmit"/>: damage smoke always wins.</summary>
+        void UpdateTrail()
+        {
+            if (_trail == null)
+                return;
+            var engine = _health != null ? _health.GetPart(PlanePartType.Engine) : null;
+            bool emit = PlaneTrail.ShouldEmit(plane.IsAlive, plane.IsGrounded,
+                _health != null ? _health.BodyState : BodyDamageState.Healthy, engine != null && engine.IsDestroyed);
+            _trail.Update(emit, plane.IsAlive && plane.IsGrounded && plane.Speed < 1f, TeamColor);
+        }
+
+        /// <summary>The trail leaves from the tail: on the centreline at the fin's station, a little below it.</summary>
+        void PlaceTrail()
+        {
+            if (_trail == null)
+                return;
+            var fin = _health != null ? _health.GetPart(PlanePartType.VerticalStabilizer) : null;
+            Vector3 tail = fin != null ? plane.transform.InverseTransformPoint(fin.transform.position) : new Vector3(0f, 0f, -4f);
+            _trail.Place(new Vector3(0f, tail.y * 0.4f, tail.z - 0.6f * ClassScale), ClassScale);
         }
 
         /// <summary>Draws the model at the plane's render pose (a network correction fading out), not its transform.</summary>
@@ -374,6 +423,7 @@ namespace WingingIt.Flight
             Place(rails, ref _railDefaults, railPositions);
             Place(wingHitboxes, ref _hitboxDefaults, hitboxPositions);
             ApplySkin();
+            PlaceTrail();
         }
 
         /// <summary>
@@ -603,6 +653,7 @@ namespace WingingIt.Flight
                         Physics.IgnoreCollision(wreck[i], wreck[j]);
 
             UpdateDamageSmoke(); // the plane is down: stop the damage smoke now, so it drifts off instead of hiding
+            _trail?.Detach(); // likewise the trail, before the plane's renderers are hidden
             foreach (var r in GetComponentsInChildren<Renderer>())
             {
                 if (!r.enabled || r is ParticleSystemRenderer) // effects finish on their own
@@ -628,6 +679,7 @@ namespace WingingIt.Flight
                     r.enabled = true;
             _hidden.Clear();
             ApplyClassModel(); // the class may have changed while the plane was down
+            _trail?.Clear();
             if (Time.timeScale == 0f)
                 return; // the menu or scoreboard has time stopped: the sparkles would hang frozen in the air
             Vfx.Attach(VfxKind.RespawnShimmer, plane.transform, Vector3.zero, ClassScale);

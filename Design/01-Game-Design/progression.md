@@ -68,6 +68,15 @@ Players earn **coins** at the end of each match (more for a better score) and sp
 
 **Readability rule:** cosmetics must never hide team color, class silhouette, or damage smoke. Team color stays on a fixed area (e.g. wingtips + tail), and damage smoke overrides custom trails. See [art-direction.md](../03-Art/art-direction.md).
 
+### Smoke trails (decided 2026-11-04)
+
+- **What it is:** one thick, fading ribbon of coloured smoke from the tail (airshow style), ~2 s long (~180 m at cruise), widening as it goes.
+- **When it shows:** only while the plane is in the air and **Healthy** with its engine running. It stops on the ground and the moment the plane is Damaged, Critical or has lost its engine, so damage smoke always takes over; it starts again after a respawn (or a repair back to Healthy).
+- **No dull colours:** every trail colour must be saturated (catalog check). White, grey and black are reserved for damage smoke.
+- **Sold** in the shop at fixed prices, on a TRAILS tab beside SKINS, bought once (trails don't depend on the class). The out-of-the-box choice is **No Trail**. Spins come later with the prize machine.
+- **Launch set and provisional prices:** No Trail (default), Team Colors (free, painted in the plane's team colour), Bubblegum 300, Lime 300, Ocean 400, Afterburner 700, Sunset 700, Rainbow 1500. The "sparkle" idea is left for later (it needs a particle effect, not just colours).
+- **Bots** fly no trail.
+
 ## Challenges (idea, post-prototype)
 
 Cosmetics can also come from challenges ("Land with under 5% HP", "Shoot down a plane while it's landing", "10 Barrel Roll missile dodges"). These reward the signature mechanics and give players goals beyond leveling.

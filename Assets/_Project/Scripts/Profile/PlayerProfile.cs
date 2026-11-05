@@ -23,6 +23,9 @@ namespace WingingIt.Profile
         public string playerId = "";
         /// <summary>Total player XP ever earned; the level is worked out from it (<see cref="LevelRates"/>).</summary>
         public int xp;
+        /// <summary>Smoke trail ids bought (or given). "No trail" is always owned, listed or not.</summary>
+        public List<string> ownedTrails = new();
+        public string equippedTrail = PlayerProfile.NoTrailId;
 
         public ProfileData Clone() => new()
         {
@@ -33,6 +36,8 @@ namespace WingingIt.Profile
             revision = revision,
             playerId = playerId,
             xp = xp,
+            ownedTrails = new List<string>(ownedTrails ?? new List<string>()),
+            equippedTrail = equippedTrail,
         };
     }
 
@@ -49,8 +54,9 @@ namespace WingingIt.Profile
     }
 
     /// <summary>
-    /// The player's coins and skins (see Design/development-plan.md#phase-9a--plane-skins-first-slice-decided-2026-11-03).
-    /// Every change goes through <see cref="AddCoins"/>, <see cref="TryBuy"/>, <see cref="Grant"/> or <see cref="Equip"/>, which check it,
+    /// The player's coins, skins and smoke trails (see Design/development-plan.md#phase-9a--plane-skins-first-slice-decided-2026-11-03).
+    /// Every change goes through <see cref="AddCoins"/>, <see cref="TryBuy"/>, <see cref="Grant"/>, <see cref="Equip"/> or
+    /// their trail twins, which check it,
     /// save and raise <see cref="Changed"/>. Prices come from the caller (the skin catalog); this only keeps the books.
     /// Pure apart from the store, so it's EditMode-testable.
     /// </summary>
@@ -59,6 +65,8 @@ namespace WingingIt.Profile
         public const int SaveVersion = 1;
         /// <summary>The skin every plane wears out of the box: always owned, and what an unknown equipped id falls back to.</summary>
         public const string DefaultSkinId = "default";
+        /// <summary>The trail every plane has out of the box (none at all): always owned, and the fallback for an unknown id.</summary>
+        public const string NoTrailId = "none";
 
         static PlayerProfile s_instance;
 
@@ -96,6 +104,11 @@ namespace WingingIt.Profile
         public int Level => LevelRates.Current.LevelAt(_data.xp);
 
         public bool Owns(string skinId) => skinId == DefaultSkinId || (skinId != null && _data.ownedSkins.Contains(skinId));
+
+        public string EquippedTrail => _data.equippedTrail;
+        /// <summary>The owned trail ids, "none" first.</summary>
+        public IReadOnlyList<string> OwnedTrails => _data.ownedTrails;
+        public bool OwnsTrail(string trailId) => trailId == NoTrailId || (trailId != null && _data.ownedTrails.Contains(trailId));
 
         /// <summary>A copy of the saved record (for the cloud save or a debug view); changing it changes nothing.</summary>
         public ProfileData Snapshot() => _data.Clone();
@@ -149,6 +162,34 @@ namespace WingingIt.Profile
         /// <summary>Gives a skin for free (a reward): false (and nothing changes) if it's already owned. Doesn't equip it.</summary>
         public bool Grant(string skinId) => TryBuy(skinId, 0);
 
+        /// <summary>Buys a smoke trail, as <see cref="TryBuy"/> does a skin. Doesn't equip it.</summary>
+        public bool TryBuyTrail(string trailId, int price)
+        {
+            if (string.IsNullOrEmpty(trailId))
+                throw new ArgumentException("No trail id", nameof(trailId));
+            if (price < 0)
+                throw new ArgumentOutOfRangeException(nameof(price), price, "A price can't be negative");
+            if (OwnsTrail(trailId) || _data.coins < price)
+                return false;
+            _data.coins -= price;
+            _data.ownedTrails.Add(trailId);
+            Commit();
+            return true;
+        }
+
+        /// <summary>Flies an owned trail: false (and nothing changes) for one the player doesn't own.</summary>
+        public bool EquipTrail(string trailId)
+        {
+            if (!OwnsTrail(trailId))
+                return false;
+            if (_data.equippedTrail != trailId)
+            {
+                _data.equippedTrail = trailId;
+                Commit();
+            }
+            return true;
+        }
+
         /// <summary>Wears an owned skin: false (and nothing changes) for one the player doesn't own.</summary>
         public bool Equip(string skinId)
         {
@@ -178,6 +219,8 @@ namespace WingingIt.Profile
             _data.revision = d.revision;
             _data.playerId = d.playerId;
             _data.xp = d.xp;
+            _data.ownedTrails = d.ownedTrails;
+            _data.equippedTrail = d.equippedTrail;
             Save();
             Changed?.Invoke();
         }
@@ -202,7 +245,10 @@ namespace WingingIt.Profile
             }
         }
 
-        /// <summary>Repairs a hand-edited or damaged save: no negative coins or XP, no blank or repeated ids, an owned skin equipped.</summary>
+        /// <summary>
+        /// Repairs a hand-edited or damaged save: no negative coins or XP, no blank or repeated ids, an owned skin and trail
+        /// equipped.
+        /// </summary>
         static void Sanitize(ProfileData d)
         {
             d.version = SaveVersion;
@@ -210,13 +256,23 @@ namespace WingingIt.Profile
             d.xp = Math.Max(0, d.xp);
             d.revision = Math.Max(0, d.revision);
             d.playerId ??= "";
-            var owned = new List<string> { DefaultSkinId };
-            foreach (string id in d.ownedSkins ?? new List<string>())
-                if (!string.IsNullOrEmpty(id) && !owned.Contains(id))
-                    owned.Add(id);
+            var owned = Owned(DefaultSkinId, d.ownedSkins);
             d.ownedSkins = owned;
             if (string.IsNullOrEmpty(d.equippedSkin) || !owned.Contains(d.equippedSkin))
                 d.equippedSkin = DefaultSkinId;
+            d.ownedTrails = Owned(NoTrailId, d.ownedTrails);
+            if (string.IsNullOrEmpty(d.equippedTrail) || !d.ownedTrails.Contains(d.equippedTrail))
+                d.equippedTrail = NoTrailId;
+        }
+
+        /// <summary><paramref name="first"/>, then the other ids in <paramref name="ids"/>, minus blanks and repeats.</summary>
+        static List<string> Owned(string first, List<string> ids)
+        {
+            var owned = new List<string> { first };
+            foreach (string id in ids ?? new List<string>())
+                if (!string.IsNullOrEmpty(id) && !owned.Contains(id))
+                    owned.Add(id);
+            return owned;
         }
     }
 }

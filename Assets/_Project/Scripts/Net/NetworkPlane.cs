@@ -52,6 +52,7 @@ namespace WingingIt.Net
         readonly NetworkVariable<bool> _isBot = new();
         readonly NetworkVariable<FixedString64Bytes> _pilotName = new();
         readonly NetworkVariable<FixedString64Bytes> _skinId = new();
+        readonly NetworkVariable<FixedString64Bytes> _trailId = new();
         static readonly Dictionary<PlaneController, NetworkPlane> s_byPlane = new();
 
         const int WeaponCount = 4;
@@ -118,6 +119,9 @@ namespace WingingIt.Net
         /// draws as the default (<see cref="PlaneVisuals.SkinId"/>).
         /// </summary>
         public string SkinId => _skinId.Value.ToString();
+
+        /// <summary>The smoke trail its pilot equipped (an id from <see cref="TrailCatalog"/>); one this build lacks flies none.</summary>
+        public string TrailId => _trailId.Value.ToString();
 
         /// <summary>Every network plane spawned here.</summary>
         public static IEnumerable<NetworkPlane> All => s_byPlane.Values;
@@ -218,15 +222,17 @@ namespace WingingIt.Net
         /// Server only, before spawning: which class and team the plane flies as, its pilot's name, whether a bot flies
         /// it, and its place among its team's spawn points (<see cref="NetSession.SpawnPose"/>). A bot's
         /// <paramref name="botSlot"/> is its place in its team's roster: its part in the mode (BotBrain.RosterSlot).
-        /// <paramref name="skinId"/> is the pilot's equipped skin (null: the default).
+        /// <paramref name="skinId"/> and <paramref name="trailId"/> are the pilot's equipped skin and trail (null: the
+        /// defaults).
         /// </summary>
         public void Configure(int classIndex, int team, string pilotName, bool bot, int spawnIndex, int botSlot = -1,
-            string skinId = null)
+            string skinId = null, string trailId = null)
         {
             _classIndex.Value = (byte)classIndex;
             _team.Value = (byte)team;
             _pilotName.Value = MatchState.Truncate(pilotName);
             _skinId.Value = MatchState.Truncate(string.IsNullOrEmpty(skinId) ? PlayerProfile.DefaultSkinId : skinId);
+            _trailId.Value = MatchState.Truncate(string.IsNullOrEmpty(trailId) ? PlayerProfile.NoTrailId : trailId);
             _isBot.Value = bot;
             _spawnIndex = spawnIndex;
             _botSlot = bot ? Mathf.Max(0, botSlot) : -1;
@@ -241,10 +247,14 @@ namespace WingingIt.Net
             Plane.name = $"{PilotName}{(pilot ? " (you)" : "")}";
             Plane.Role = IsServer ? SimRole.Authority : IsOwner ? SimRole.Predicted : SimRole.Interpolated;
             if (Plane.TryGetComponent(out PlaneVisuals visuals))
+            {
                 visuals.SkinId = SkinId;
+                visuals.TrailId = TrailId;
+            }
             if (!IsBot)
                 Debug.Log($"[Net] {PilotName}'s plane here: {Plane.Stats.displayName}, skin {SkinId}" +
-                    (visuals != null ? $" (drawn as {SkinCatalog.Current.Resolve(visuals.SkinId).id})" : ""));
+                    (visuals != null ? $" (drawn as {SkinCatalog.Current.Resolve(visuals.SkinId).id})" : "") +
+                    $", trail {TrailCatalog.Current.Resolve(TrailId).id}");
             _health = Plane.GetComponent<PlaneHealth>();
             _guns = Plane.GetComponent<PlaneGuns>();
             s_byPlane[Plane] = this;
