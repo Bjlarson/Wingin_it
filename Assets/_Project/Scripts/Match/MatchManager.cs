@@ -490,6 +490,7 @@ namespace WingingIt.Match
         {
             if (player != null && player.TryGetComponent(out PlaneVisuals visuals))
             {
+                visuals.IsOwnPlane = true;
                 visuals.SkinId = PlayerProfile.Current.EquippedSkin;
                 visuals.DecalId = PlayerProfile.Current.EquippedDecal;
                 visuals.TrailId = PlayerProfile.Current.EquippedTrail;

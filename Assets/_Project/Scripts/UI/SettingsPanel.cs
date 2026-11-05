@@ -350,6 +350,7 @@ namespace WingingIt.UI
                     rows.Add(Percent("DAMAGE SCREEN EFFECTS", () => D.damageEffects, v => S.Set(s => s.damageEffects = v)));
                     rows.Add(Toggle("REDUCE FLASHING", () => D.reduceFlashing, v => S.Set(s => s.reduceFlashing = v)));
                     rows.Add(Choice("TEAM COLORS", new[] { "DEFAULT", "HIGH CONTRAST" }, () => (int)D.teamColors, i => S.Set(s => s.teamColors = (TeamColorMode)i)));
+                    rows.Add(Choice("OTHER PILOTS' SKINS", new[] { "AUTO", "SHOW", "HIDE" }, () => (int)D.otherSkins, i => S.Set(s => s.otherSkins = (OtherSkinsMode)i)));
                     rows.Add(Choice("MINIMAP", new[] { "NORTH UP", "HEADING UP" }, () => D.minimapHeadingUp ? 1 : 0, i => S.Set(s => s.minimapHeadingUp = i == 1)));
                     if (Debug.isDebugBuild)
                     {

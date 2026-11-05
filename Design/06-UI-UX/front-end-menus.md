@@ -230,7 +230,7 @@ Everything above is in, with these differences and leftovers:
 - [x] Key rebinding: full interactive rebinding (2026-10-20), with swap on conflict, per-device reset, and saved in settings.
 - [x] Hangar interior: **decided (2026-10-17)** modify the existing airfield hangar (open front, floor, lights) rather than building a separate set.
 - [ ] With only Teams in the list, should the game mode screen be skipped until a second mode exists? (Proposed: keep it, so the flow doesn't change when modes are added.)
-- [ ] Does the team-color high-contrast pair conflict with the cosmetics' team color zone (Phase 9)?
+- [x] Does the team-color high-contrast pair conflict with the cosmetics' team color zone (Phase 9)? **Answered 2026-11-05:** the zone itself is fine (its own material), but the high-contrast orange looks like the gold and orange skins, so with High-contrast on, other pilots' skins are hidden by default (OTHER PILOTS' SKINS setting)
 
 ## References
 

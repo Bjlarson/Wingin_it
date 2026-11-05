@@ -258,6 +258,7 @@ namespace WingingIt.Net
             Plane.Role = IsServer ? SimRole.Authority : IsOwner ? SimRole.Predicted : SimRole.Interpolated;
             if (Plane.TryGetComponent(out PlaneVisuals visuals))
             {
+                visuals.IsOwnPlane = pilot;
                 visuals.SkinId = SkinId;
                 visuals.TrailId = TrailId;
                 visuals.ExplosionId = ExplosionId;
@@ -265,7 +266,7 @@ namespace WingingIt.Net
             }
             if (!IsBot)
                 Debug.Log($"[Net] {PilotName}'s plane here: {Plane.Stats.displayName}, skin {SkinId}" +
-                    (visuals != null ? $" (drawn as {SkinCatalog.Current.Resolve(visuals.SkinId).id})" : "") +
+                    (visuals != null ? $" (drawn as {SkinCatalog.Current.Resolve(visuals.DrawnSkinId).id})" : "") +
                     $", nose art {DecalCatalog.Current.Resolve(DecalId).id}, trail {TrailCatalog.Current.Resolve(TrailId).id}" +
                     $", blast {ExplosionCatalog.Current.Resolve(ExplosionId).id}");
             _health = Plane.GetComponent<PlaneHealth>();

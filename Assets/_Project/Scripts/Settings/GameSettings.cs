@@ -35,6 +35,15 @@ namespace WingingIt.Settings
         HighContrast,
     }
 
+    /// <summary>Whether other pilots' plane skins show, or every other plane is drawn in the factory finish.</summary>
+    public enum OtherSkinsMode
+    {
+        /// <summary>Shown, unless High-contrast team colours are on (gold and orange skins would pass for the orange team).</summary>
+        Auto,
+        Show,
+        Hide,
+    }
+
     /// <summary>
     /// Every per-device setting as one plain record, saved as a single JSON string. Field names are the save format:
     /// renaming one resets it to its default for existing players.
@@ -101,6 +110,8 @@ namespace WingingIt.Settings
         public float damageEffects = 1f;
         public bool reduceFlashing;
         public TeamColorMode teamColors = TeamColorMode.Default;
+        /// <summary>Other pilots' skins (readability rules: a skin must never make a plane pass for the other team).</summary>
+        public OtherSkinsMode otherSkins = OtherSkinsMode.Auto;
         /// <summary>The minimap turns with the plane (heading up) instead of keeping north up.</summary>
         public bool minimapHeadingUp;
         /// <summary>Dev builds only: the F1 help, debug overlay and dev keys.</summary>
@@ -321,6 +332,7 @@ namespace WingingIt.Settings
                         s.damageEffects = d.damageEffects;
                         s.reduceFlashing = d.reduceFlashing;
                         s.teamColors = d.teamColors;
+                        s.otherSkins = d.otherSkins;
                         s.minimapHeadingUp = d.minimapHeadingUp;
                         s.devTools = d.devTools;
                         s.combatHealth = d.combatHealth;
@@ -387,6 +399,8 @@ namespace WingingIt.Settings
             s.damageEffects = Mathf.Clamp01(s.damageEffects);
             if (!Enum.IsDefined(typeof(TeamColorMode), s.teamColors))
                 s.teamColors = TeamColorMode.Default;
+            if (!Enum.IsDefined(typeof(OtherSkinsMode), s.otherSkins))
+                s.otherSkins = OtherSkinsMode.Auto;
             s.combatHealth = Mathf.Clamp(s.combatHealth, MinCombatHealth, MaxCombatHealth);
             s.PilotLook = s.PilotLook.Clamped();
         }
@@ -430,5 +444,20 @@ namespace WingingIt.Settings
                 return normal;
             return team == 0 ? HighContrastBlue : team == 1 ? HighContrastOrange : normal;
         }
+
+        /// <summary>
+        /// Whether other pilots' planes wear their skins: the Other skins setting, where Auto hides them with High-contrast
+        /// team colours on (Gilded, Checkerboard, Hazard and Tiger are mostly gold or orange, the high-contrast orange team's
+        /// colour). The player's own plane always wears its skin.
+        /// </summary>
+        public static bool ShowOtherSkins => ShowsOtherSkins(Current._data);
+
+        /// <summary><see cref="ShowOtherSkins"/> for <paramref name="data"/>.</summary>
+        public static bool ShowsOtherSkins(SettingsData data) => data.otherSkins switch
+        {
+            OtherSkinsMode.Show => true,
+            OtherSkinsMode.Hide => false,
+            _ => data.teamColors != TeamColorMode.HighContrast,
+        };
     }
 }

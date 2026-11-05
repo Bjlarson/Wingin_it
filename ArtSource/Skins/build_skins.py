@@ -148,8 +148,10 @@ def desert(part, p, n, f):
 
 
 def sunset(part, p, n, f):
-    """A gradient in bands from a gold nose through orange and magenta to a violet tail."""
-    stops = ["FFC93C", "FF8A2B", "F04E4E", "C2397E", "6B3FA0"]
+    """A gradient in bands from a gold nose through amber, pink and orchid to a violet tail.
+
+    No red band: a body that reads red would pass for the red team at a distance (readability rules)."""
+    stops = ["FFC93C", "FFA42B", "F2559A", "B241B4", "6B3FA0"]
     if part == "wing":
         t = 0.35 + abs(p.x) / f.span * 0.4
     else:
@@ -158,14 +160,16 @@ def sunset(part, p, n, f):
 
 
 def hazard(part, p, n, f):
-    """Safety orange with black-and-yellow warning chevrons on the tail end and across each wing."""
-    orange, black, yellow = "F26A1B", "1E1B1A", "FFD21E"
+    """Safety yellow with black warning chevrons on the tail end and across each wing.
+
+    Yellow, not safety orange: an orange-red body would pass for the red team at a distance (readability rules)."""
+    black, yellow = "1E1B1A", "FFD21E"
     band = math.floor((abs(p.x) + p.z * 0.5) * 5.5) % 2
     if part == "wing" and abs(p.x) / f.span > 0.45:
         return black if band else yellow
     if part == "fuselage" and f.nose(p) > 0.72:
         return black if math.floor((p.y + p.z * 0.5) * 5.5) % 2 else yellow
-    return orange
+    return yellow
 
 
 def midnight(part, p, n, f):

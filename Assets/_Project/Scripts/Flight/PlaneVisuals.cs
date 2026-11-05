@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using WingingIt.Effects;
 using WingingIt.Profile;
+using WingingIt.Settings;
 
 namespace WingingIt.Flight
 {
@@ -121,6 +122,8 @@ namespace WingingIt.Flight
         readonly List<(Renderer renderer, int index)> _teamSlots = new();
         readonly List<(Renderer renderer, int index, FlightStats stats)> _skinSlots = new();
         string _skinId = PlayerProfile.DefaultSkinId;
+        string _drawnSkinId;
+        bool _isOwnPlane;
         string _decalId = PlayerProfile.NoDecalId;
         Vector3[] _muzzleDefaults, _railDefaults, _hitboxDefaults;
         Transform[] _extraPropellers, _radars;
@@ -153,6 +156,7 @@ namespace WingingIt.Flight
             plane.Respawned += OnRespawned;
             plane.TouchedDown += OnTouchedDown;
             _trail ??= new PlaneTrail(plane.transform);
+            GameSettings.Current.Changed += OnSettingsChanged;
             ApplyClassLook();
         }
 
@@ -166,6 +170,13 @@ namespace WingingIt.Flight
             plane.Crashed -= OnCrashed;
             plane.Respawned -= OnRespawned;
             plane.TouchedDown -= OnTouchedDown;
+            GameSettings.Current.Changed -= OnSettingsChanged;
+        }
+
+        void OnSettingsChanged()
+        {
+            if (DrawnSkinId != _drawnSkinId)
+                ApplySkin();
         }
 
         void Update()
@@ -191,6 +202,25 @@ namespace WingingIt.Flight
 
         /// <summary>The colour the team zones are painted (white until first tinted).</summary>
         public Color TeamColor => _teamTinted ? _teamColor : Color.white;
+
+        /// <summary>
+        /// The player's own plane (set by whoever puts the profile's cosmetics on it): it always wears its skin, while other
+        /// pilots' skins follow the Other pilots' skins setting (<see cref="GameSettings.ShowOtherSkins"/>).
+        /// </summary>
+        public bool IsOwnPlane
+        {
+            get => _isOwnPlane;
+            set
+            {
+                if (value == _isOwnPlane)
+                    return;
+                _isOwnPlane = value;
+                ApplySkin();
+            }
+        }
+
+        /// <summary>The skin actually drawn: <see cref="SkinId"/>, or the default when other pilots' skins are hidden.</summary>
+        public string DrawnSkinId => _isOwnPlane || GameSettings.ShowOtherSkins ? _skinId : PlayerProfile.DefaultSkinId;
 
         /// <summary>The skin this plane wears (an id from <see cref="SkinCatalog"/>; unknown ones draw as the default).</summary>
         public string SkinId
@@ -529,7 +559,8 @@ namespace WingingIt.Flight
                     }
                 }
 
-            var skin = SkinCatalog.Current.Resolve(_skinId);
+            _drawnSkinId = DrawnSkinId;
+            var skin = SkinCatalog.Current.Resolve(_drawnSkinId);
             var decals = DecalCatalog.Current;
             var decal = decals.Resolve(_decalId);
             foreach (var (r, index, stats) in _skinSlots)
