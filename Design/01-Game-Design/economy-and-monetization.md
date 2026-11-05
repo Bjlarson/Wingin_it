@@ -1,7 +1,7 @@
 # Economy & Monetization
 
 Status: Draft
-Last updated: 2026-10-13
+Last updated: 2026-11-04
 
 ## Summary
 
@@ -30,6 +30,12 @@ Last updated: 2026-10-13
 **Proposed formula:** `coins = base + floor(score × rate) (+ win bonus)`. Show the breakdown on the post-match screen.
 
 **Built (Phase 9a, 2026-11-03):** `coins = base + floor(score / pointsPerCoin) (+ win bonus)` with provisional rates in `Resources/CoinRates.asset`: base 50, 10 points per coin, win bonus 50 (none for a draw). Paid once at the match end; leaving early pays nothing. Online the client still pays itself from the server's scoreboard into its local save; the server-side grant comes with the cloud save.
+
+### Spending: Skin Shop (Phase 9a)
+
+**Decided (2026-11-04):** skins sell at fixed prices, the cheapest in **about 2 matches** and the dearest in **about 20** at ~100 coins an average match (4 kills, 2 assists, won half the time). Tiers: **200** (Desert, Candy), **400** (Jungle, Checkerboard, Arctic), **700** (Shark, Tiger, Hazard), **1200** (Sunset, Midnight), **2000** (Gilded): ~13,400 coins (~135 matches) for the set. Kept in `Resources/SkinCatalog.asset`; a test holds the 2 / 20 match targets against `CoinRates`.
+
+**First-flight reward:** **Racer** is free and never sold. It is hidden from the shop until the player finishes their first match (offline or online; leaving early doesn't count), which unlocks it (not equipped), and the match-end screen says `NEW SKIN: RACER` next to the coins. Then it shows in the shop as owned (`SkinCatalog.Skin.firstFlightReward`, `GrantFirstFlight`). The shop preview stays on the class picked with ‹ › (no auto-cycling).
 
 ### Spending: Prize Machine
 

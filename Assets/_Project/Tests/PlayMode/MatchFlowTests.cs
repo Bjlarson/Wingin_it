@@ -343,6 +343,9 @@ namespace WingingIt.Tests
                 Assert.AreEqual(MatchPhase.Ended, _match.Phase);
                 Assert.AreEqual(new CoinPayout(50, 13, 40), _match.Payout);
                 Assert.AreEqual(103, profile.Coins);
+                Assert.AreEqual("racer", _match.UnlockedSkin?.id, "the first finished match unlocks the first-flight skin");
+                Assert.IsTrue(profile.Owns("racer"));
+                Assert.AreEqual(PlayerProfile.DefaultSkinId, profile.EquippedSkin, "unlocked, not put on");
 
                 _match.EndMatch(); // already over: no second payout
                 Assert.AreEqual(103, profile.Coins);

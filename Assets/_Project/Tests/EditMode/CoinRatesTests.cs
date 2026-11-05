@@ -43,20 +43,25 @@ namespace WingingIt.Tests
         }
 
         [Test]
-        public void TheShippedRates_Load_AndPayTheCheapestSkinInAFewMatches()
+        public void TheShippedRates_Load_AndPayTheCheapestSkinInAbout2Matches_TheDearestIn20()
         {
             var rates = CoinRates.Current;
             Assert.IsNotNull(rates);
             Assert.AreEqual("CoinRates", rates.name, "loaded from Resources, not the fallback");
             // an average match: 4 kills and 2 assists (240 points), won half the time
             float perMatch = rates.MatchBase + 240 / rates.PointsPerCoin + rates.WinBonus / 2f;
-            int cheapest = int.MaxValue;
+            int cheapest = int.MaxValue, dearest = 0;
             foreach (var skin in SkinCatalog.Current.Skins)
                 if (skin.price > 0)
+                {
                     cheapest = Mathf.Min(cheapest, skin.price);
+                    dearest = Mathf.Max(dearest, skin.price);
+                }
             if (cheapest == int.MaxValue)
                 Assert.Pass("no priced skins yet");
-            Assert.That(cheapest / perMatch, Is.InRange(1f, 5f), $"{perMatch} coins a match, cheapest skin {cheapest}");
+            // decided 2026-11-04: the cheapest in about 2 matches, the dearest in about 20
+            Assert.That(cheapest / perMatch, Is.InRange(1.5f, 3f), $"{perMatch} coins a match, cheapest skin {cheapest}");
+            Assert.That(dearest / perMatch, Is.InRange(15f, 25f), $"{perMatch} coins a match, dearest skin {dearest}");
         }
     }
 }

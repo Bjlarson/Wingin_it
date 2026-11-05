@@ -1487,7 +1487,10 @@ namespace WingingIt.UI
             if (_g.Button(menu, "MAIN MENU", _nav.Glyph("ESC", "B"), _focus == 1, false, false, TextAnchor.MiddleCenter))
                 match.ReturnToMainMenu();
             var payout = match.Payout;
-            _g.Foot(panel, match.Mode.WinRule, payout is { } p ? $"+{p.Total} COINS" : "");
+            string earned = payout is { } p ? $"+{p.Total} COINS" : "";
+            if (match.UnlockedSkin != null)
+                earned += (earned.Length > 0 ? "  ·  " : "") + $"NEW SKIN: {match.UnlockedSkin.displayName.ToUpperInvariant()}";
+            _g.Foot(panel, match.Mode.WinRule, earned);
         }
 
         /// <summary>

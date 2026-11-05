@@ -40,7 +40,7 @@ namespace WingingIt.Profile
 
     /// <summary>
     /// The player's coins and skins (see Design/development-plan.md#phase-9a--plane-skins-first-slice-decided-2026-11-03).
-    /// Every change goes through <see cref="AddCoins"/>, <see cref="TryBuy"/> or <see cref="Equip"/>, which check it,
+    /// Every change goes through <see cref="AddCoins"/>, <see cref="TryBuy"/>, <see cref="Grant"/> or <see cref="Equip"/>, which check it,
     /// save and raise <see cref="Changed"/>. Prices come from the caller (the skin catalog); this only keeps the books.
     /// Pure apart from the store, so it's EditMode-testable.
     /// </summary>
@@ -112,6 +112,9 @@ namespace WingingIt.Profile
             Commit();
             return true;
         }
+
+        /// <summary>Gives a skin for free (a reward): false (and nothing changes) if it's already owned. Doesn't equip it.</summary>
+        public bool Grant(string skinId) => TryBuy(skinId, 0);
 
         /// <summary>Wears an owned skin: false (and nothing changes) for one the player doesn't own.</summary>
         public bool Equip(string skinId)

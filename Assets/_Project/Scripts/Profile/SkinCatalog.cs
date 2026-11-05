@@ -24,6 +24,8 @@ namespace WingingIt.Profile
             public string displayName;
             [Tooltip("Coins. 0 is a free skin, claimed in the shop like any other.")]
             [Min(0)] public int price;
+            [Tooltip("Given free when the player finishes their first match, and hidden from the shop until then; never sold.")]
+            public bool firstFlightReward;
             [Tooltip("Shop thumbnail. May be empty until the skin's textures are made.")]
             public Texture2D preview;
             [Tooltip("The theme painted for each class (ArtSource/Skins/build_skins.py). Filled by the plane prefab build.")]
@@ -123,6 +125,46 @@ namespace WingingIt.Profile
             return null;
         }
 
+        /// <summary>The skin given for finishing a first match (<see cref="Skin.firstFlightReward"/>), or null if none is.</summary>
+        public Skin FirstFlightReward
+        {
+            get
+            {
+                foreach (var s in Skins)
+                    if (s.firstFlightReward)
+                        return s;
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The skins the shop shows <paramref name="profile"/>, in shop order: every skin but a reward the player hasn't
+        /// earned yet (see <see cref="Skin.firstFlightReward"/>).
+        /// </summary>
+        public List<Skin> ShopSkins(PlayerProfile profile)
+        {
+            var list = new List<Skin>();
+            foreach (var s in Skins)
+                if (!s.firstFlightReward || (profile != null && profile.Owns(s.id)))
+                    list.Add(s);
+            return list;
+        }
+
+        /// <summary>
+        /// A match finished: gives the player the first-flight skin if they don't have it yet (not equipped). Returns the
+        /// skin given, or null if there's none to give.
+        /// </summary>
+        public Skin GrantFirstFlight(PlayerProfile profile)
+        {
+            if (profile == null)
+                throw new ArgumentNullException(nameof(profile));
+            var reward = FirstFlightReward;
+            if (reward == null || !profile.Grant(reward.id))
+                return null;
+            Debug.Log($"[Skins] first flight: '{reward.id}' unlocked");
+            return reward;
+        }
+
         public bool Contains(string id) => id == PlayerProfile.DefaultSkinId || Find(id) != null;
 
         /// <summary>
@@ -131,13 +173,13 @@ namespace WingingIt.Profile
         /// </summary>
         public Skin Resolve(string id) => Find(id) ?? Default;
 
-        /// <summary>Buys a catalog skin at its listed price: false for an unknown id, one already owned, or too few coins.</summary>
+        /// <summary>Buys a catalog skin at its listed price: false for an unknown id, a reward skin, one already owned, or too few coins.</summary>
         public bool TryBuy(PlayerProfile profile, string id)
         {
             if (profile == null)
                 throw new ArgumentNullException(nameof(profile));
             var skin = id == PlayerProfile.DefaultSkinId ? Default : Find(id);
-            return skin != null && profile.TryBuy(skin.id, Math.Max(0, skin.price));
+            return skin != null && !skin.firstFlightReward && profile.TryBuy(skin.id, Math.Max(0, skin.price));
         }
 
         /// <summary>Authoring mistakes, one line each (empty when the catalog is fine). Checked by a test on the shipped asset.</summary>
@@ -145,6 +187,7 @@ namespace WingingIt.Profile
         {
             var problems = new List<string>();
             var seen = new HashSet<string>();
+            int rewards = 0;
             for (int i = 0; i < skins.Count; i++)
             {
                 var s = skins[i];
@@ -163,6 +206,15 @@ namespace WingingIt.Profile
                     problems.Add($"Skin '{s.id}' has a negative price");
                 if (s.id == PlayerProfile.DefaultSkinId && s.price != 0)
                     problems.Add("The default skin must be free");
+                if (s.firstFlightReward)
+                {
+                    if (++rewards == 2)
+                        problems.Add("More than one skin is the first-flight reward");
+                    if (s.id == PlayerProfile.DefaultSkinId)
+                        problems.Add("The default skin can't be the first-flight reward");
+                    if (s.price != 0)
+                        problems.Add($"Skin '{s.id}' is the first-flight reward, so it should have no price");
+                }
             }
             return problems;
         }

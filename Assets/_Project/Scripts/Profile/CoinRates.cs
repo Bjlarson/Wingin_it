@@ -28,8 +28,8 @@ namespace WingingIt.Profile
 
     /// <summary>
     /// The match payout rates (Phase 9a): <c>coins = base + floor(score / pointsPerCoin) (+ win bonus)</c>, paid to a
-    /// pilot who sees the match end. Kept in Resources/<see cref="ResourcePath"/> so they tune without code. Provisional
-    /// until the price / earn-rate decision in Design/development-plan.md (target: the cheapest skin in about 2 matches).
+    /// pilot who sees the match end. Kept in Resources/<see cref="ResourcePath"/> so they tune without code. Decided
+    /// 2026-11-04 (Design/01-Game-Design/economy-and-monetization.md): the cheapest skin in about 2 matches, the dearest in about 20.
     /// </summary>
     [CreateAssetMenu(menuName = "Winging It/Coin Rates", fileName = "CoinRates")]
     public class CoinRates : ScriptableObject

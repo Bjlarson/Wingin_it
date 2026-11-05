@@ -47,7 +47,7 @@ namespace WingingIt.Profile
             if (catalog == null)
                 throw new ArgumentNullException(nameof(catalog));
             var skin = catalog.Find(skinId) ?? (skinId == PlayerProfile.DefaultSkinId ? catalog.Default : null);
-            if (skin == null)
+            if (skin == null || (skin.firstFlightReward && !profile.Owns(skin.id)))
             {
                 armed = null;
                 return false;

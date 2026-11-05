@@ -82,6 +82,8 @@ namespace WingingIt.Net
         public int Rams { get; private set; }
         /// <summary>The coins this round paid this peer's pilot once it ended (see <see cref="CoinRates"/>); null before then.</summary>
         public CoinPayout? Payout { get; private set; }
+        /// <summary>The skin this round unlocked for this peer's pilot (the first-flight reward); null for none.</summary>
+        public SkinCatalog.Skin UnlockedSkin { get; private set; }
 
         bool _sawPlay; // this round's play was seen here, so its end pays (joining at the scoreboard doesn't)
 
@@ -444,7 +446,10 @@ namespace WingingIt.Net
             if (View.Phase == MatchPhase.Countdown)
                 Rams = 0;
             if (View.Phase != MatchPhase.Ended)
+            {
                 Payout = null;
+                UnlockedSkin = null;
+            }
             if (View.Phase == MatchPhase.Playing)
                 _sawPlay = true;
             Debug.Log($"[Net] match: {View.Summary()}");
@@ -473,6 +478,7 @@ namespace WingingIt.Net
                     {
                         Payout = CoinRates.Current.Pay(PlayerProfile.Current, line.Points,
                             View.Winner != MatchScore.Draw && View.Winner == line.Team);
+                        UnlockedSkin = SkinCatalog.Current.GrantFirstFlight(PlayerProfile.Current);
                         return;
                     }
             }

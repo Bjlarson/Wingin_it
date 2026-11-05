@@ -28,7 +28,7 @@ namespace WingingIt.UI
         public ShopPanel(GlassGUI g) => _g = g;
 
         static PlayerProfile P => PlayerProfile.Current;
-        static IReadOnlyList<SkinCatalog.Skin> Skins => SkinCatalog.Current.Skins;
+        static IReadOnlyList<SkinCatalog.Skin> Skins => SkinCatalog.Current.ShopSkins(P);
 
         /// <summary>The class the hangar plane shows the skins on.</summary>
         public int ClassIndex => _class;

@@ -105,6 +105,8 @@ namespace WingingIt.Match
 
         /// <summary>The coins this match paid the player once it ended (see <see cref="CoinRates"/>); null before then.</summary>
         public CoinPayout? Payout { get; private set; }
+        /// <summary>The skin this match unlocked (the first-flight reward, <see cref="SkinCatalog.GrantFirstFlight"/>); null for none.</summary>
+        public SkinCatalog.Skin UnlockedSkin { get; private set; }
 
         /// <summary>The match is decided and a spectating player is watching the winner before the scoreboard.</summary>
         public bool Finishing => _finishHold >= 0f;
@@ -1189,7 +1191,7 @@ namespace WingingIt.Match
                     go.SetActive(on);
         }
 
-        /// <summary>The match is over: the player's coins, once (leaving early pays nothing).</summary>
+        /// <summary>The match is over: the player's coins, and the first-flight skin after their first match, once (leaving early pays nothing).</summary>
         void PayPlayer()
         {
             if (Payout != null || player == null)
@@ -1198,6 +1200,7 @@ namespace WingingIt.Match
             int winner = Winner;
             Payout = CoinRates.Current.Pay(PlayerProfile.Current, line != null ? line.Points : 0,
                 winner != MatchScore.Draw && winner == PlayerTeam);
+            UnlockedSkin = SkinCatalog.Current.GrantFirstFlight(PlayerProfile.Current);
         }
 
         PilotRef Ref(PlaneController plane) => new(plane, PilotName(plane), plane.Team);

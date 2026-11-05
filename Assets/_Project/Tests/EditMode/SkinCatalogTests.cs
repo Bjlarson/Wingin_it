@@ -121,6 +121,60 @@ namespace WingingIt.Tests
             Assert.IsTrue(problems.Any(p => p.Contains("no id")));
         }
 
+        static SkinCatalog.Skin Reward(string id) => new() { id = id, displayName = "Reward", firstFlightReward = true };
+
+        [Test]
+        public void TheFirstFlightReward_IsHiddenAndUnsold_UntilAMatchGivesIt()
+        {
+            var c = Make(Skin("tiger", 300), Reward("racer"));
+            var p = Profile(1000);
+            Assert.AreEqual("racer", c.FirstFlightReward.id);
+            CollectionAssert.AreEqual(new[] { PlayerProfile.DefaultSkinId, "tiger" }, c.ShopSkins(p).Select(s => s.id), "hidden in the shop");
+            Assert.IsFalse(c.TryBuy(p, "racer"), "never sold");
+            string armed = null;
+            Assert.IsFalse(Shop.Press(p, c, "racer", ref armed), "a press can't claim it either");
+            Assert.IsFalse(p.Owns("racer"));
+
+            Assert.AreSame(c.FirstFlightReward, c.GrantFirstFlight(p), "the first match gives it");
+            Assert.IsTrue(p.Owns("racer"));
+            Assert.AreEqual(1000, p.Coins, "for free");
+            Assert.AreEqual(PlayerProfile.DefaultSkinId, p.EquippedSkin, "not put on");
+            CollectionAssert.AreEqual(new[] { PlayerProfile.DefaultSkinId, "tiger", "racer" }, c.ShopSkins(p).Select(s => s.id), "now in the shop");
+            Assert.IsTrue(Shop.Press(p, c, "racer", ref armed), "and equips like any owned skin");
+            Assert.AreEqual("racer", p.EquippedSkin);
+
+            Assert.IsNull(c.GrantFirstFlight(p), "only once");
+        }
+
+        [Test]
+        public void ACatalogWithoutAReward_GivesNothing()
+        {
+            var c = Make(Skin("tiger", 300));
+            var p = Profile(0);
+            Assert.IsNull(c.FirstFlightReward);
+            Assert.IsNull(c.GrantFirstFlight(p));
+            CollectionAssert.AreEqual(new[] { PlayerProfile.DefaultSkinId }, p.OwnedSkins);
+        }
+
+        [Test]
+        public void Validate_CatchesBadRewards()
+        {
+            var priced = Reward("racer");
+            priced.price = 100;
+            Assert.That(Make(priced).Validate(), Has.Some.Contains("no price"));
+            Assert.That(Make(Reward("a"), Reward("b")).Validate(), Has.Some.Contains("More than one"));
+            Assert.IsEmpty(Make(Reward("a"), Skin("b", 10)).Validate());
+        }
+
+        [Test]
+        public void TheShippedCatalog_GivesRacerForTheFirstFlight()
+        {
+            SkinCatalog.Current = null;
+            var shipped = SkinCatalog.Current;
+            Assert.AreEqual("racer", shipped.FirstFlightReward?.id);
+            Assert.AreEqual(0, shipped.FirstFlightReward.price);
+        }
+
         [Test]
         public void TheShippedCatalog_LoadsFromResources_AndIsValid()
         {

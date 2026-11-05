@@ -20,7 +20,8 @@ MonoBehaviour:
     textures: []
   - id: racer
     displayName: Racer
-    price: 300
+    price: 0
+    firstFlightReward: 1
     preview: {fileID: 0}
     textures:
     - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
@@ -33,7 +34,7 @@ MonoBehaviour:
       texture: {fileID: 2800000, guid: d332c34692a9a0143bdbcd30fbfbbade, type: 3}
   - id: jungle
     displayName: Jungle
-    price: 300
+    price: 400
     preview: {fileID: 0}
     textures:
     - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
@@ -46,7 +47,7 @@ MonoBehaviour:
       texture: {fileID: 2800000, guid: 3a136ca397b62b2409d8bdd9fb583b47, type: 3}
   - id: checker
     displayName: Checkerboard
-    price: 300
+    price: 400
     preview: {fileID: 0}
     textures:
     - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
@@ -59,7 +60,7 @@ MonoBehaviour:
       texture: {fileID: 2800000, guid: 8abfde05f7432c142be7e223425e22fb, type: 3}
   - id: shark
     displayName: Shark
-    price: 450
+    price: 700
     preview: {fileID: 0}
     textures:
     - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
@@ -72,7 +73,7 @@ MonoBehaviour:
       texture: {fileID: 2800000, guid: 55fa15d4e14705140b35988d2c330a72, type: 3}
   - id: tiger
     displayName: Tiger
-    price: 450
+    price: 700
     preview: {fileID: 0}
     textures:
     - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
@@ -85,7 +86,7 @@ MonoBehaviour:
       texture: {fileID: 2800000, guid: e58ee176fcc17eb49a3b1a6d8b744708, type: 3}
   - id: arctic
     displayName: Arctic
-    price: 300
+    price: 400
     preview: {fileID: 0}
     textures:
     - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
@@ -111,7 +112,7 @@ MonoBehaviour:
       texture: {fileID: 2800000, guid: 245513fdd2cc2e841a693a66d15f5c34, type: 3}
   - id: sunset
     displayName: Sunset
-    price: 600
+    price: 1200
     preview: {fileID: 0}
     textures:
     - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
@@ -124,7 +125,7 @@ MonoBehaviour:
       texture: {fileID: 2800000, guid: 7312a889ad15ea6479088d831930dcf0, type: 3}
   - id: hazard
     displayName: Hazard
-    price: 450
+    price: 700
     preview: {fileID: 0}
     textures:
     - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
@@ -137,7 +138,7 @@ MonoBehaviour:
       texture: {fileID: 2800000, guid: 77039c1dd96be774c91080eea28bea3f, type: 3}
   - id: midnight
     displayName: Midnight
-    price: 600
+    price: 1200
     preview: {fileID: 0}
     textures:
     - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
@@ -163,7 +164,7 @@ MonoBehaviour:
       texture: {fileID: 2800000, guid: 4237408db6c153c41aee104eb7d28c86, type: 3}
   - id: gilded
     displayName: Gilded
-    price: 900
+    price: 2000
     preview: {fileID: 0}
     textures:
     - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
