@@ -28,8 +28,8 @@ namespace WingingIt.UI
         const int Columns = 3;
         const int TabRowFocus = -1, SectionRowFocus = -2;
 
-        public enum Section { Loadout, Shop }
-        static readonly string[] SectionNames = { "LOADOUT", "SHOP" };
+        public enum Section { Loadout, Shop, Prizes }
+        static readonly string[] SectionNames = { "LOADOUT", "SHOP", "PRIZES" };
         static readonly string[] ShopTabNames = { "SKINS", "DECALS", "TRAILS", "BLASTS" };
         static readonly string[] LoadoutTabNames = { "SKIN", "NOSE ART", "TRAIL", "BLAST" };
 
@@ -39,6 +39,12 @@ namespace WingingIt.UI
         Section _section;
         Locker.Slot _tab;
         string _armed; // the priced skin, emblem, trail or blast waiting for its confirming press
+        // Prize machine: the last spin's prize is held back until the reel stops.
+        Prize _prize;
+        float _spunAt = -10f;
+        string _prizeNote;
+        const float ReelTime = 1.4f;
+        readonly System.Random _rng = new();
 
         public HangarPanel(GlassGUI g) => _g = g;
 
@@ -92,7 +98,7 @@ namespace WingingIt.UI
 
         /// <summary>The highlighted tile's item id, or null when the focus is on a row or the SHOP tile.</summary>
         string FocusedId<T>(IReadOnlyList<T> list, System.Func<T, string> id) =>
-            _focus >= 0 && _focus < list.Count ? id(list[_focus]) : null;
+            _section != Section.Prizes && _focus >= 0 && _focus < list.Count ? id(list[_focus]) : null;
 
         /// <summary>Opens the LOADOUT on the skin tab at the equipped skin, shown on <paramref name="classIndex"/> (the class picked last).</summary>
         public void Open(int classIndex)
@@ -156,6 +162,19 @@ namespace WingingIt.UI
                 return true;
             if (nav.PrevTab) _class = MenuMath.Step(_class, -1, classCount);
             if (nav.NextTab) _class = MenuMath.Step(_class, 1, classCount);
+            if (_section == Section.Prizes && _focus >= 0)
+            {
+                if (nav.Up)
+                    _focus = _focus == 1 ? 0 : SectionRowFocus;
+                else if (nav.Down)
+                    _focus = 1;
+                else if (nav.Confirm)
+                {
+                    if (_focus == 1) ClaimGift();
+                    else Spin();
+                }
+                return false;
+            }
             if (_focus == SectionRowFocus)
             {
                 if (nav.Left || nav.Right)
@@ -164,7 +183,7 @@ namespace WingingIt.UI
                     _focus = SectionRowFocus;
                 }
                 else if (nav.Down || nav.Confirm)
-                    _focus = TabRowFocus;
+                    _focus = _section == Section.Prizes ? 0 : TabRowFocus;
                 return false;
             }
             if (_focus == TabRowFocus)
@@ -191,6 +210,32 @@ namespace WingingIt.UI
             if (nav.Confirm && _focus >= 0)
                 Press(_focus);
             return false;
+        }
+
+        void ClaimGift()
+        {
+            if (FreeGift.TryClaim(P, System.DateTime.UtcNow))
+                _prizeNote = $"FREE GIFT  +{Coins(FreeGift.Coins)} COINS";
+        }
+
+        bool Reeling => Time.unscaledTime - _spunAt < ReelTime;
+
+        void Spin()
+        {
+            if (Reeling)
+                return;
+            var result = PrizeMachine.Spin(P, PrizeMachine.Pool(P), () => _rng.NextDouble(), out var prize);
+            _prizeNote = result switch
+            {
+                PrizeMachine.SpinResult.TooFewCoins => $"{Coins(PrizeMachine.SpinPrice - P.Coins)} MORE COINS NEEDED",
+                PrizeMachine.SpinResult.NothingLeft => "YOU HAVE COLLECTED EVERYTHING",
+                _ => null,
+            };
+            if (prize != null)
+            {
+                _prize = prize;
+                _spunAt = Time.unscaledTime;
+            }
         }
 
         void Press(int index)
@@ -223,6 +268,8 @@ namespace WingingIt.UI
         /// <summary>Draws the panel. True when the back arrow was clicked.</summary>
         public bool Draw(float width, float height, MenuNav nav, float glow, IReadOnlyList<FlightStats> classes)
         {
+            if (_section == Section.Prizes)
+                return DrawPrizes(width, height, glow);
             int items = ItemCount, n = TileCount;
             _focus = Mathf.Clamp(_focus, SectionRowFocus, n - 1);
             _class = classes.Count > 0 ? Mathf.Clamp(_class, 0, classes.Count - 1) : 0;
@@ -277,6 +324,96 @@ namespace WingingIt.UI
             _g.Foot(panel, foot, (InLoadout
                 ? nav.Glyph("ENTER  EQUIP   Q E  PLANE", "A  EQUIP   LB RB  PLANE")
                 : nav.Glyph("ENTER  BUY / EQUIP   Q E  PLANE", "A  BUY / EQUIP   LB RB  PLANE")) ?? "");
+            return back;
+        }
+
+        static readonly string[] RarityNames = { "COMMON", "RARE", "EPIC" };
+        static readonly Color[] RarityColors =
+        {
+            new Color(0.75f, 0.80f, 0.86f), new Color(0.40f, 0.70f, 1f), new Color(1f, 0.72f, 0.25f),
+        };
+        static readonly string[] SlotNames = { "SKIN", "NOSE ART", "TRAIL", "BLAST" };
+
+        /// <summary>The PRIZES section: a reel / result window, the SPIN button with its price, and the odds of each tier.</summary>
+        bool DrawPrizes(float width, float height, float glow)
+        {
+            _focus = Mathf.Clamp(_focus, SectionRowFocus, 1);
+            var pool = PrizeMachine.Pool(P);
+            var odds = PrizeMachine.Odds(pool);
+            const float panelH = 640f;
+            var panel = new Rect(Mathf.Max(48f, width * 0.06f), Mathf.Max(32f, (height - panelH) / 2f), PanelW, panelH);
+            _g.Panel(panel, glow);
+            var backRect = new Rect(panel.x + 20f, panel.y + 22f, 52f, 52f);
+            bool hover = backRect.Contains(Event.current.mousePosition);
+            _g.Tracked(backRect, "‹", _g.Title, 0f, TextAnchor.MiddleCenter, hover ? Color.white : Alpha(White, 0.7f), 1.2f);
+            bool back = GUI.Button(backRect, GUIContent.none, GUIStyle.none);
+            DrawSections(new Rect(panel.x + 84f, panel.y + 24f, panel.width - 120f, 48f));
+            DrawCoins(new Rect(panel.x + 36f, panel.y + 24f, panel.width - 72f, 48f));
+            _g.Rule(new Rect(panel.x + 36f, panel.y + 80f, panel.width - 72f, 1f));
+
+            var win = new Rect(panel.x + 36f, panel.y + 104f, panel.width - 72f, 150f);
+            _g.RoundFill(win, 12f, Alpha(Color.white, 0.05f));
+            _g.RoundStroke(win, 12f, 1f, Alpha(Color.white, 0.2f));
+            if (Reeling)
+            {
+                var all = new List<Prize>(pool) { _prize }; // the won prize has left the pool, but the reel can still show it
+                var shown = all[(int)(Time.unscaledTime * 14f) % all.Count];
+                _g.Tracked(win, shown.Name.ToUpperInvariant(), _g.Title, 3f, TextAnchor.MiddleCenter, Alpha(White, 0.45f), 0.9f);
+            }
+            else if (_prize != null && _prizeNote == null)
+            {
+                _g.Tracked(new Rect(win.x, win.y + 16f, win.width, 24f), $"{RarityNames[(int)_prize.Rarity]} {SlotNames[(int)_prize.Slot]}",
+                    _g.Hint, 3f, TextAnchor.MiddleCenter, RarityColors[(int)_prize.Rarity]);
+                _g.Tracked(new Rect(win.x, win.y + 44f, win.width, 60f), _prize.Name.ToUpperInvariant(), _g.Title, 3f,
+                    TextAnchor.MiddleCenter, Color.white, 1.1f);
+                _g.Tracked(new Rect(win.x, win.y + 108f, win.width, 24f), "WORN NOW", _g.Hint, 2.4f, TextAnchor.MiddleCenter, Steel);
+            }
+            else
+                _g.Tracked(win, _prizeNote ?? "SPIN FOR A RANDOM COSMETIC YOU DON'T OWN YET", _g.Hint, 2.4f, TextAnchor.MiddleCenter, Steel);
+
+            var btn = new Rect(panel.x + 36f, win.yMax + 20f, panel.width - 72f, 64f);
+            bool can = !Reeling && pool.Count > 0;
+            bool afford = P.Coins >= PrizeMachine.SpinPrice;
+            bool focused = _focus == 0 || btn.Contains(Event.current.mousePosition);
+            _g.RoundFill(btn, 12f, Alpha(Color.white, focused && can ? 0.16f : 0.06f));
+            _g.RoundStroke(btn, 12f, focused ? 2f : 1f, Alpha(Color.white, focused ? 0.9f : 0.3f));
+            _g.Tracked(btn, pool.Count == 0 ? "ALL COLLECTED" : $"SPIN  ·  {Coins(PrizeMachine.SpinPrice)} COINS", _g.Item, 3f,
+                TextAnchor.MiddleCenter, pool.Count > 0 && !afford ? new Color(0.85f, 0.45f, 0.40f) : Color.white);
+            if (GUI.Button(btn, GUIContent.none, GUIStyle.none))
+            {
+                _focus = 0;
+                Spin();
+            }
+
+            var gift = new Rect(btn.x, btn.yMax + 12f, btn.width, 48f);
+            var wait = FreeGift.Remaining(P.LastGiftUtcTicks, System.DateTime.UtcNow);
+            bool giftReady = wait == System.TimeSpan.Zero;
+            bool giftFocus = _focus == 1 || gift.Contains(Event.current.mousePosition);
+            _g.RoundFill(gift, 12f, Alpha(Color.white, giftFocus && giftReady ? 0.16f : 0.06f));
+            _g.RoundStroke(gift, 12f, giftFocus ? 2f : 1f, Alpha(Color.white, giftFocus ? 0.9f : 0.3f));
+            _g.Tracked(gift, giftReady ? $"FREE GIFT  ·  CLAIM {Coins(FreeGift.Coins)} COINS" : $"FREE GIFT  ·  NEXT IN {FreeGift.Countdown(wait)}",
+                _g.Item, 2.6f, TextAnchor.MiddleCenter, giftReady ? Color.white : Alpha(White, 0.5f), 0.85f);
+            if (GUI.Button(gift, GUIContent.none, GUIStyle.none))
+            {
+                _focus = 1;
+                ClaimGift();
+            }
+
+            float y = gift.yMax + 24f;
+            _g.Tracked(new Rect(panel.x + 36f, y, panel.width - 72f, 24f), "ODDS ON THE NEXT SPIN", _g.Hint, 2.4f, TextAnchor.MiddleLeft, Steel);
+            y += 30f;
+            for (int i = 0; i < 3; i++)
+            {
+                var r = (Rarity)i;
+                int left = 0;
+                foreach (var p in pool)
+                    if (p.Rarity == r)
+                        left++;
+                var row = new Rect(panel.x + 36f, y + i * 34f, panel.width - 72f, 28f);
+                _g.Tracked(row, RarityNames[i], _g.Item, 2.6f, TextAnchor.MiddleLeft, RarityColors[i], 0.85f);
+                _g.Tracked(row, $"{left} LEFT   {odds[r]:0.#}%", _g.Item, 2f, TextAnchor.MiddleRight, Alpha(White, left > 0 ? 0.9f : 0.4f), 0.85f);
+            }
+            _g.Foot(panel, "YOU NEVER WIN SOMETHING YOU OWN. RARITY FOLLOWS SHOP PRICE", "");
             return back;
         }
 

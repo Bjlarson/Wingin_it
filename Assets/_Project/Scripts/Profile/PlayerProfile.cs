@@ -32,6 +32,8 @@ namespace WingingIt.Profile
         /// <summary>Nose art emblem ids bought (or given). "No emblem" is always owned, listed or not.</summary>
         public List<string> ownedDecals = new();
         public string equippedDecal = PlayerProfile.NoDecalId;
+        /// <summary>When the free gift was last claimed (UTC ticks); 0 = never. See <see cref="FreeGift"/>.</summary>
+        public long lastGiftUtcTicks;
 
         public ProfileData Clone() => new()
         {
@@ -48,6 +50,7 @@ namespace WingingIt.Profile
             equippedExplosion = equippedExplosion,
             ownedDecals = new List<string>(ownedDecals ?? new List<string>()),
             equippedDecal = equippedDecal,
+            lastGiftUtcTicks = lastGiftUtcTicks,
         };
     }
 
@@ -134,6 +137,9 @@ namespace WingingIt.Profile
         public IReadOnlyList<string> OwnedDecals => _data.ownedDecals;
         public bool OwnsDecal(string id) => id == NoDecalId || (id != null && _data.ownedDecals.Contains(id));
 
+        /// <summary>When the free gift was last claimed (UTC ticks), 0 if never.</summary>
+        public long LastGiftUtcTicks => _data.lastGiftUtcTicks;
+
         /// <summary>A copy of the saved record (for the cloud save or a debug view); changing it changes nothing.</summary>
         public ProfileData Snapshot() => _data.Clone();
 
@@ -179,6 +185,33 @@ namespace WingingIt.Profile
                 return false;
             _data.coins -= price;
             _data.ownedSkins.Add(skinId);
+            Commit();
+            return true;
+        }
+
+        /// <summary>Pays coins for something that isn't a catalog purchase (a prize machine spin): false, nothing changes, if short.</summary>
+        public bool TrySpend(int amount)
+        {
+            if (amount < 0)
+                throw new ArgumentOutOfRangeException(nameof(amount), amount, "A price can't be negative");
+            if (_data.coins < amount)
+                return false;
+            if (amount == 0)
+                return true;
+            _data.coins -= amount;
+            Commit();
+            return true;
+        }
+
+        /// <summary>Claims the free gift: adds <paramref name="coins"/> and stamps the time, or false (nothing changes) if it isn't ready yet.</summary>
+        public bool TryClaimGift(DateTime utcNow, int coins)
+        {
+            if (coins < 0)
+                throw new ArgumentOutOfRangeException(nameof(coins), coins, "Spend coins with TryBuy");
+            if (!FreeGift.IsReady(_data.lastGiftUtcTicks, utcNow))
+                return false;
+            _data.lastGiftUtcTicks = utcNow.Ticks;
+            _data.coins = (int)Math.Min((long)_data.coins + coins, int.MaxValue);
             Commit();
             return true;
         }
@@ -305,6 +338,7 @@ namespace WingingIt.Profile
             _data.equippedExplosion = d.equippedExplosion;
             _data.ownedDecals = d.ownedDecals;
             _data.equippedDecal = d.equippedDecal;
+            _data.lastGiftUtcTicks = d.lastGiftUtcTicks;
             Save();
             Changed?.Invoke();
         }
@@ -339,6 +373,7 @@ namespace WingingIt.Profile
             d.coins = Math.Max(0, d.coins);
             d.xp = Math.Max(0, d.xp);
             d.revision = Math.Max(0, d.revision);
+            d.lastGiftUtcTicks = Math.Max(0, d.lastGiftUtcTicks);
             d.playerId ??= "";
             var owned = Owned(DefaultSkinId, d.ownedSkins);
             d.ownedSkins = owned;

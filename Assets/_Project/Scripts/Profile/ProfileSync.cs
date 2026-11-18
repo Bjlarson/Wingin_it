@@ -251,6 +251,8 @@ namespace WingingIt.Profile
                 result.xp = xp;
             }
             result.playerId = playerId;
+            // the later claim wins, so a gift can't be taken once on each device inside one interval
+            result.lastGiftUtcTicks = Math.Max(local.lastGiftUtcTicks, cloud.lastGiftUtcTicks);
             result.ownedSkins = Union(cloud.ownedSkins, local.ownedSkins);
             // "none" is always owned, so it's left implied: a cloud copy from before trails (no list) then needs no upload
             result.ownedTrails = Union(cloud.ownedTrails, local.ownedTrails);

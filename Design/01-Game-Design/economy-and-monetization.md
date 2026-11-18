@@ -24,7 +24,7 @@ Last updated: 2026-11-04
 | Match score | Scales with personal score | Kills, assists, objectives, heals |
 | Win bonus | TBD | |
 | Rewarded ad | TBD (e.g. double the match payout) | Optional, mobile |
-| Free gift timer | TBD | Crossy Road-style: free coins every few hours (proposed) |
+| Free gift timer | 75 every 4 hours | Crossy Road-style; decided 2026-11-17, claimed on the PRIZES screen. Doesn't stack; the later claim wins across devices |
 | Coin purchase | Store packs | Real money |
 
 **Proposed formula:** `coins = base + floor(score × rate) (+ win bonus)`. Show the breakdown on the post-match screen.
@@ -39,11 +39,12 @@ Last updated: 2026-11-04
 
 ### Spending: Prize Machine
 
-- Fixed price per spin (TBD, e.g. 100 coins).
-- Each spin awards **one random cosmetic** from the pool.
+- **Decided 2026-11-17:** **150 coins** per spin (about 1.5 matches), against 200 for the cheapest shop item, so spinning is the cheap route and the shop the targeted one.
+- Each spin awards **one random cosmetic** from the pool: every priced skin, emblem, trail and blast the player doesn't own yet (free, out-of-the-box and first-flight items are never prizes). The prize is worn at once.
+- **Rarity** comes from the item's shop price: Common (up to 300), Rare (450-700), Epic (900+). Odds are 70 / 25 / 5 %, shared out among the tiers that still have something to win; the odds and the count left per tier are shown on the PRIZES screen.
 - Fun reveal animation (a crate drops from a plane, parachutes down, and pops open).
 
-**Proposed duplicate rule:** a duplicate converts into a partial coin refund, or the pool only rolls items the player doesn't own yet (Crossy Road style). The second is friendlier and simpler.
+**Duplicate rule (decided 2026-11-17):** no-dupe pool. The machine never rolls something the player owns; when they own everything it says ALL COLLECTED and charges nothing.
 
 ## Monetization
 
@@ -83,8 +84,8 @@ Mitigations to plan for:
 
 ## Open Questions
 
-- [ ] Spin price and coins per match (target: one spin every ~2–3 matches?)
-- [ ] Duplicate rule: no-dupe pool or coin refund?
+- [x] Spin price: 150 coins (decided 2026-11-17)
+- [x] Duplicate rule: no-dupe pool (decided 2026-11-17)
 - [ ] PC storefront: Steam, itch, Epic?
-- [ ] Rarity tiers for cosmetics (common / rare / epic)?
+- [x] Rarity tiers: Common / Rare / Epic by shop price, 70 / 25 / 5 % (decided 2026-11-17)
 - [ ] Does player level still matter? (Proposed: display + a coin bonus on level up)
