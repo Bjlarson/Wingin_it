@@ -674,6 +674,9 @@ namespace WingingIt.UI
             }
             _g.Shadowed(new Rect(width - 736f, 36f, 700f, 36f), $"LEVEL {Profile.PlayerProfile.Current.Level}  Â·  {Profile.PlayerProfile.Current.Coins:#,0} COINS", _g.Item, 3f,
                 TextAnchor.MiddleRight, Alpha(White, 0.85f), 0.9f);
+            if (Profile.FreeGift.IsReady(Profile.PlayerProfile.Current.LastGiftUtcTicks, System.DateTime.UtcNow))
+                _g.Shadowed(new Rect(width - 736f, 98f, 700f, 26f), "FREE GIFT WAITING  ·  HANGAR > PRIZES", _g.Hint, 2f, TextAnchor.MiddleRight,
+                    Alpha(new Color(1f, 0.85f, 0.3f), 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 4f)), 0.9f);
             string cloud = CloudLabel(Profile.ProfileSync.Current);
             if (cloud != null)
                 _g.Shadowed(new Rect(width - 436f, 72f, 400f, 24f), cloud, _g.Hint, 2f, TextAnchor.MiddleRight, Alpha(White, 0.5f));
