@@ -160,6 +160,12 @@ namespace WingingIt.Profile
         public XpAward Award(PlayerProfile profile, int points, bool won)
         {
             var (b, s, w) = Earned(points, won);
+            return Grant(profile, b, s, w);
+        }
+
+        /// <summary>Gives an already-settled XP award (the server's, online) to <paramref name="profile"/>, with the coins for any levels gained.</summary>
+        public XpAward Grant(PlayerProfile profile, int b, int s, int w)
+        {
             long total = Math.Min((long)b + s + w, int.MaxValue);
             int before = LevelAt(profile.Xp);
             int after = LevelAt(Math.Min((long)profile.Xp + total, int.MaxValue));

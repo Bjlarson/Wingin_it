@@ -39,6 +39,7 @@ namespace WingingIt.Net
         const string StateMessage = "WingingIt.Match";
         const string KillMessage = "WingingIt.Kill";
         const string RamMessage = "WingingIt.Ram";
+        const string PayoutMessage = "WingingIt.Payout";
 
         [Tooltip("Seconds of warmup before each match: everyone flies, nothing scores.")]
         [SerializeField, Min(0f)] float warmup = 15f;
@@ -87,6 +88,7 @@ namespace WingingIt.Net
         /// <summary>The skin this round unlocked for this peer's pilot (the first-flight reward); null for none.</summary>
         public SkinCatalog.Skin UnlockedSkin { get; private set; }
 
+        bool _serverPlayed; // server: this round reached play, so its end pays
         bool _sawPlay; // this round's play was seen here, so its end pays (joining at the scoreboard doesn't)
 
         void Awake()
@@ -194,12 +196,14 @@ namespace WingingIt.Net
                         plane.ServerRespawnIfDown(); // out of lives last round: back in for the warmup
                     break;
                 case MatchPhase.Playing:
+                    _serverPlayed = true;
                     NewScore(); // the warmup's kills don't count
                     _session.LineUpForTakeoff(new List<NetworkPlane>(NetworkPlane.All)); // everyone fresh: the opening takeoff
                     StartModeWorld();
                     break;
                 case MatchPhase.Ended:
                     Debug.Log($"[Net] match result: {_mode.ResultLine(_score, SideName)}");
+                    SettlePayouts();
                     break;
                 case MatchPhase.Menu:
                     EndModeWorld();
@@ -398,6 +402,42 @@ namespace WingingIt.Net
             Send(StateMessage, state);
         }
 
+        /// <summary>
+        /// The round is over: the server works out each human pilot's coins and XP from its own scoreboard and rates and
+        /// sends each pilot theirs (the host applies its own). Bots and a round nobody saw played pay nothing.
+        /// </summary>
+        void SettlePayouts()
+        {
+            if (!_serverPlayed)
+                return;
+            _serverPlayed = false;
+            int winner = _mode.Winner(_score);
+            foreach (var plane in NetworkPlane.All)
+            {
+                if (plane.IsBot || plane.Plane == null)
+                    continue;
+                PilotScore line = null;
+                foreach (var p in _score.Pilots)
+                    if (p.Pilot == (object)plane.Plane)
+                    {
+                        line = p;
+                        break;
+                    }
+                if (line == null)
+                    continue; // never registered
+                var notice = PayoutNotice.Settle(line.Points, winner != MatchScore.Draw && winner == line.Team);
+                Debug.Log($"[Net] payout: {line.Name} {notice.Coins} +{notice.XpBase + notice.XpScore + notice.XpWin} xp");
+                if (plane.IsOwner)
+                    ApplyPayout(notice);
+                else
+                {
+                    using var writer = new FastBufferWriter(64, Allocator.Temp);
+                    writer.WriteNetworkSerializable(notice);
+                    _net.CustomMessagingManager.SendNamedMessage(PayoutMessage, plane.OwnerClientId, writer, NetworkDelivery.ReliableSequenced);
+                }
+            }
+        }
+
         void Send<T>(string message, in T value) where T : INetworkSerializable
         {
             _clients.Clear();
@@ -431,6 +471,11 @@ namespace WingingIt.Net
                 reader.ReadNetworkSerializable(out RamNotice ram);
                 ShowRam(ram);
             });
+            messages.RegisterNamedMessageHandler(PayoutMessage, (_, reader) =>
+            {
+                reader.ReadNetworkSerializable(out PayoutNotice payout);
+                ApplyPayout(payout);
+            });
             BeginModeClient();
         }
 
@@ -459,33 +504,23 @@ namespace WingingIt.Net
             if (View.Phase == MatchPhase.Ended)
             {
                 Debug.Log($"[Net] scoreboard: {ScoreboardText(" | ")}");
-                PayLocalPilot();
             }
         }
 
         /// <summary>
-        /// The round is over: this peer's own pilot (not a dedicated server's, not a bot) is paid from the scoreboard the
-        /// server sent. Into the local save for now; Phase 9's cloud save moves the payout to the server.
+        /// The server's settlement for this peer's own pilot arrived: into the local save (the cloud save carries it from
+        /// there). Only for a round whose play was seen here, and once.
         /// </summary>
-        void PayLocalPilot()
+        void ApplyPayout(in PayoutNotice notice)
         {
             if (!_sawPlay)
                 return;
             _sawPlay = false;
-            foreach (var plane in NetworkPlane.All)
-            {
-                if (!plane.IsOwner || plane.IsBot)
-                    continue;
-                foreach (var line in View.Pilots)
-                    if (line.Id == plane.NetworkObjectId)
-                    {
-                        bool won = View.Winner != MatchScore.Draw && View.Winner == line.Team;
-                        Payout = CoinRates.Current.Pay(PlayerProfile.Current, line.Points, won);
-                        Xp = LevelRates.Current.Award(PlayerProfile.Current, line.Points, won);
-                        UnlockedSkin = SkinCatalog.Current.GrantFirstFlight(PlayerProfile.Current);
-                        return;
-                    }
-            }
+            CoinRates.Grant(PlayerProfile.Current, notice.Coins);
+            Payout = notice.Coins;
+            Xp = LevelRates.Current.Grant(PlayerProfile.Current, notice.XpBase, notice.XpScore, notice.XpWin);
+            UnlockedSkin = SkinCatalog.Current.GrantFirstFlight(PlayerProfile.Current);
+            Debug.Log($"[Net] paid by the server: {Payout} {Xp}");
         }
 
         void ShowKill(in KillNotice kill) => Debug.Log($"[Net] kill: {View.AddKill(kill)}");

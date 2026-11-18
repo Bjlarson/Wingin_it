@@ -5,6 +5,7 @@ using Unity.Netcode;
 using UnityEngine;
 using WingingIt.Flight;
 using WingingIt.Match;
+using WingingIt.Profile;
 
 namespace WingingIt.Net
 {
@@ -258,6 +259,40 @@ namespace WingingIt.Net
             s.SerializeValue(ref HitterTook);
             s.SerializeValue(ref VictimTook);
             s.SerializeValue(ref ClosingSpeed);
+        }
+    }
+
+    /// <summary>
+    /// What the server settled for one human pilot when the round ended: the coin and XP parts, worked out from the
+    /// server's own scoreboard with the server's rates. The client only applies it to its profile.
+    /// </summary>
+    public struct PayoutNotice : INetworkSerializable
+    {
+        public int CoinBase, CoinScore, CoinWin;
+        public int XpBase, XpScore, XpWin;
+
+        public CoinPayout Coins => new(CoinBase, CoinScore, CoinWin);
+
+        public void NetworkSerialize<T>(BufferSerializer<T> s) where T : IReaderWriter
+        {
+            s.SerializeValue(ref CoinBase);
+            s.SerializeValue(ref CoinScore);
+            s.SerializeValue(ref CoinWin);
+            s.SerializeValue(ref XpBase);
+            s.SerializeValue(ref XpScore);
+            s.SerializeValue(ref XpWin);
+        }
+
+        /// <summary>The settlement for a pilot with <paramref name="points"/> who did or didn't win, under the current rates.</summary>
+        public static PayoutNotice Settle(int points, bool won)
+        {
+            var coins = CoinRates.Current.Payout(points, won);
+            var (xb, xs, xw) = LevelRates.Current.Earned(points, won);
+            return new PayoutNotice
+            {
+                CoinBase = coins.Base, CoinScore = coins.Score, CoinWin = coins.Win,
+                XpBase = xb, XpScore = xs, XpWin = xw,
+            };
         }
     }
 

@@ -102,9 +102,12 @@ namespace WingingIt.Profile
         public CoinPayout Pay(PlayerProfile profile, int points, bool won)
         {
             var payout = Payout(points, won);
-            profile.AddCoins(payout.Total);
+            Grant(profile, payout);
             Debug.Log($"[Coins] match paid {payout} for {points} points{(won ? ", a win" : "")}: {profile.Coins} coins now");
             return payout;
         }
+
+        /// <summary>Pays an already-settled <paramref name="payout"/> (the server's, online) into <paramref name="profile"/>.</summary>
+        public static void Grant(PlayerProfile profile, CoinPayout payout) => profile.AddCoins(payout.Total);
     }
 }
