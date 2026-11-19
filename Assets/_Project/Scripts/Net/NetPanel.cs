@@ -38,6 +38,58 @@ namespace WingingIt.Net
             _showStats = !NetLaunch.Current.FromMenu; // a player's match: F3 shows them
         }
 
+        /// <summary>
+        /// <c>-shotOther</c>: two stills of the nearest other pilot's plane as this peer draws it, one from behind and
+        /// above (skin, trail) and one from the front quarter (nose art), through a throwaway camera. False while there
+        /// is no other pilot flying.
+        /// </summary>
+        bool TryShootOther(string path)
+        {
+            var own = session.LocalPlane;
+            Vector3 from = own != null && own.Plane != null ? own.Plane.transform.position : Vector3.zero;
+            PlaneController best = null;
+            float bestDist = float.MaxValue;
+            foreach (var net in NetworkPlane.All)
+            {
+                if (net == own || net.IsBot || net.Plane == null || !net.Plane.gameObject.activeInHierarchy) continue;
+                if (!net.Plane.IsAlive) continue;
+                float d = (net.Plane.transform.position - from).sqrMagnitude;
+                if (d < bestDist) { bestDist = d; best = net.Plane; }
+            }
+            if (best == null) return false;
+            var tr = best.transform;
+            string full = Path.GetFullPath(path);
+            string stem = Path.Combine(Path.GetDirectoryName(full), Path.GetFileNameWithoutExtension(full));
+            Render(tr.position - tr.forward * 22f + tr.up * 6f, tr.position + tr.forward * 4f, $"{stem}_rear.png");
+            Render(tr.position + tr.forward * 9f + tr.right * 7f + tr.up * 1.5f, tr.position, $"{stem}_side.png");
+            Debug.Log($"[Net] Screenshot of {best.name} -> {stem}_rear.png / _side.png");
+            return true;
+
+            static void Render(Vector3 at, Vector3 lookAt, string file)
+            {
+                var go = new GameObject("ShotOtherCamera");
+                var cam = go.AddComponent<Camera>();
+                if (Camera.main != null) cam.CopyFrom(Camera.main);
+                go.transform.SetPositionAndRotation(at, Quaternion.LookRotation(lookAt - at, Vector3.up));
+                cam.fieldOfView = 50f;
+                cam.nearClipPlane = 0.3f;
+                var rt = new RenderTexture(1280, 720, 24);
+                cam.targetTexture = rt;
+                cam.Render();
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+                tex.Apply();
+                RenderTexture.active = prev;
+                File.WriteAllBytes(file, tex.EncodeToPNG());
+                cam.targetTexture = null;
+                Object.Destroy(tex);
+                Object.Destroy(rt);
+                Object.Destroy(go);
+            }
+        }
+
         /// <summary>The in-match menu of a match joined from the menu (Esc / Start / ☰): RESUME or LEAVE MATCH.</summary>
         bool _menuOpen;
 
@@ -54,7 +106,12 @@ namespace WingingIt.Net
         {
             var launch = NetLaunch.Current;
             float t = Time.realtimeSinceStartup;
-            if (!string.IsNullOrEmpty(launch.Screenshot) && !_shotTaken && t >= launch.ScreenshotAt)
+            if (!string.IsNullOrEmpty(launch.Screenshot) && !_shotTaken && t >= launch.ScreenshotAt && launch.ShotOther)
+            {
+                if (TryShootOther(launch.Screenshot))
+                    _shotTaken = true; // else: nobody else flying yet, try again next frame
+            }
+            else if (!string.IsNullOrEmpty(launch.Screenshot) && !_shotTaken && t >= launch.ScreenshotAt)
             {
                 _shotTaken = true;
                 ScreenCapture.CaptureScreenshot(Path.GetFullPath(launch.Screenshot));

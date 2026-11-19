@@ -79,6 +79,9 @@ namespace WingingIt.Net
             public float ExitWhenEmpty;
             public string Screenshot;
             public float ScreenshotAt;
+            /// <summary>With <see cref="Screenshot"/>: take it from behind and beside the nearest other pilot's plane
+            /// (two stills, <c>_rear</c> and <c>_side</c>), to see the skin, trail and nose art this peer draws for them.</summary>
+            public bool ShotOther;
             /// <summary>Joined from the main menu (quick-join): a player's match, not a test run.</summary>
             public bool FromMenu;
             /// <summary>A game mode to quick-join at once from the main menu, as FIND MATCH does (scripted tests).</summary>
@@ -190,6 +193,7 @@ namespace WingingIt.Net
                     case "-exitwhenempty": o.ExitWhenEmpty = ParseFloat(next); break;
                     case "-screenshot": o.Screenshot = next; break;
                     case "-screenshotat": o.ScreenshotAt = ParseFloat(next); break;
+                    case "-shotother": o.ShotOther = true; break;
                 }
             }
             return o;
