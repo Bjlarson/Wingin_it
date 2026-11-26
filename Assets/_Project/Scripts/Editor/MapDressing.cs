@@ -539,7 +539,47 @@ namespace WingingIt.Editor
                 return;
             var d = new D(map, world, terrain, "Alpine");
 
+            // The Frozen Valley's stream and lake, cut into the ground when the terrain was built; nothing stands on them.
+            var water = MapWaterways.For(map);
+            if (water != null)
+            {
+                water.Build(d.Group, MapTerrainBuilder.TerrainFolder, map.name);
+                water.ClaimBanks(d);
+            }
+
             var villages = d.Sites(4, 800f, p => d.AboveSea(p) < 780f && d.Slope(p) < 14f && d.Roughness(p, 40f) < 14f && d.Clear(p, 70f, false));
+
+            // Ploughed roads joining all five airfields, nearest first from the west home, then a lane up to each village;
+            // each benched into its slope, bridged over the stream.
+            var roads = new MapRoads(d, "Snow", water, benchSlope: 40f);
+            foreach (var v in villages)
+                roads.Block(v, 72f);
+            var fields = new List<AirfieldAnchor>(map.layout.airfields);
+            var first = fields.Find(a => a.home) ?? fields[0];
+            fields.Remove(first);
+            fields.Sort((a, b) => Vector2.Distance(a.position, first.position).CompareTo(Vector2.Distance(b.position, first.position)));
+            var second = fields[0];
+            fields.RemoveAt(0);
+            if (roads.Connect(PadRing(d, first), PadRing(d, second), 9f, 4000000f) == null)
+                Debug.LogWarning($"[Winging It] Mountain Range: no road from {first.name} to {second.name}.");
+            while (fields.Count > 0)
+            {
+                fields.Sort((a, b) => roads.DistanceToNetwork(a.position).CompareTo(roads.DistanceToNetwork(b.position)));
+                var field = fields[0];
+                fields.RemoveAt(0);
+                var ring = PadRing(d, field);
+                if (ring.Exists(roads.OnNetwork))
+                    continue; // a road already runs past its pad
+                if (roads.Connect(ring, null, 9f, 4000000f) == null)
+                    Debug.LogWarning($"[Winging It] Mountain Range: no road to {field.name}.");
+            }
+            foreach (var v in villages)
+                if (roads.Connect(new List<Vector2>(D.Ring(v, 86f, 24)), null, 6f, 1000000f, hub: (v, 72f)) == null)
+                    Debug.Log($"[Winging It] Mountain Range: no lane up to the village at {v} (cut off by cliffs).");
+            roads.Bench();
+            roads.Build(d.Group, MapTerrainBuilder.TerrainFolder + $"/{map.name}_Roads.asset");
+            Debug.Log($"[Winging It] Mountain Range roads: {roads.Count}, {roads.TotalLength / 1000f:F1} km");
+
             foreach (var v in villages)
                 SkiVillage(d, pack, v);
 

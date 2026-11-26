@@ -224,12 +224,19 @@ namespace WingingIt.Editor
             return MapBoundaryBuilder.Build(parent, map.boundaryRadius, map.ceiling, buoys, MarkerModels.Load());
         }
 
-        /// <summary>The map's heightmap with a flat pad cut under each of its layout's land airfields (a carrier's sea is left as it is), or null when it has none.</summary>
-        public static Heightmap LoadGround(MapDefinition map)
+        /// <summary>
+        /// The map's heightmap with a flat pad cut under each of its layout's land airfields (a carrier's sea is left as
+        /// it is) and, unless <paramref name="carveWater"/> is false, its streams and lakes cut in (<see cref="MapWaterways"/>);
+        /// null when it has none.
+        /// </summary>
+        public static Heightmap LoadGround(MapDefinition map, bool carveWater = true)
         {
             var heightmap = map.LoadHeightmap();
-            if (heightmap != null)
-                FlattenPads(map, heightmap);
+            if (heightmap == null)
+                return null;
+            FlattenPads(map, heightmap);
+            if (carveWater)
+                MapWaterways.For(map, heightmap)?.Carve(map, heightmap);
             return heightmap;
         }
 
