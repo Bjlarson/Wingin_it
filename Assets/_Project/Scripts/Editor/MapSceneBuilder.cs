@@ -73,6 +73,18 @@ namespace WingingIt.Editor
         }
 
         /// <summary>
+        /// Builds the one map named after <c>-map</c> on the command line, for a batchmode run:
+        /// <c>Unity -batchmode -projectPath . -executeMethod WingingIt.Editor.MapSceneBuilder.BuildFromCommandLine -map BroadReach -quit</c>.
+        /// </summary>
+        public static void BuildFromCommandLine()
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            int at = System.Array.IndexOf(args, "-map");
+            string name = at >= 0 && at + 1 < args.Length ? args[at + 1] : throw new System.ArgumentException("Pass -map <MapName>.");
+            Build(LoadDefinition(name) ?? throw new System.InvalidOperationException($"No map definition for {name}."));
+        }
+
+        /// <summary>
         /// Builds just the clouds of every map scene again (seconds, not the minutes of <see cref="BuildAll"/>), over the
         /// ground already there, then reopens the scene that was open before.
         /// </summary>

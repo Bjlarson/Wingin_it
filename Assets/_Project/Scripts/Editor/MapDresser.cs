@@ -18,9 +18,9 @@ namespace WingingIt.Editor
     {
         /// <summary>
         /// How far (m) pieces keep off the approach lanes and pads: tall ones (over ~20 m: stacks, pylons, steeples) further;
-        /// low ones may stand nearer the lanes, which fly 50-80 m up.
+        /// low ones may stand nearer the lanes, which fly 50-80 m up; flat ones (fields) go under them and near the pads.
         /// </summary>
-        const float TallMargin = 160f, LowMargin = 30f, PadMargin = 120f, TallPadMargin = 260f, LandmarkMargin = 120f;
+        const float TallMargin = 160f, LowMargin = 30f, PadMargin = 120f, TallPadMargin = 260f, FlatPadMargin = 30f, LandmarkMargin = 120f;
 
         public readonly MapDefinition Map;
         public readonly Terrain Terrain;
@@ -33,6 +33,7 @@ namespace WingingIt.Editor
         readonly List<Vector2> _landmarks = new();
         readonly List<(Vector2 xz, float radius)> _footprints = new();
         readonly List<(GameObject prefab, Vector2 xz, float scale)> _trees = new();
+        readonly List<(Vector2 xz, float radius)> _bare = new();
         readonly Dictionary<string, int> _counts = new();
 
         public MapDresser(MapDefinition map, Transform world, Terrain terrain, string groupName)
@@ -179,8 +180,9 @@ namespace WingingIt.Editor
         /// <summary>
         /// True when a piece of <paramref name="radius"/> at <paramref name="xz"/> keeps off every pad and lane (further
         /// when <paramref name="tall"/>), away from the landmarks, inside the boundary and clear of what's placed already.
+        /// A <paramref name="flat"/> piece (a field) lies on the ground: it may go under the lanes and up to the pads' edges.
         /// </summary>
-        public bool Clear(Vector2 xz, float radius, bool tall, bool ignoreFootprints = false)
+        public bool Clear(Vector2 xz, float radius, bool tall, bool ignoreFootprints = false, bool flat = false)
         {
             if (xz.magnitude > Map.boundaryRadius - radius - 120f)
                 return false;
@@ -188,11 +190,12 @@ namespace WingingIt.Editor
             if (n.x < 0.02f || n.x > 0.98f || n.y < 0.02f || n.y > 0.98f)
                 return false;
             foreach (var field in Map.layout.airfields)
-                if (PadOutside(field, xz) < radius + (tall ? TallPadMargin : PadMargin))
+                if (PadOutside(field, xz) < radius + (flat ? FlatPadMargin : tall ? TallPadMargin : PadMargin))
                     return false;
-            foreach (var (a, b) in _lanes)
-                if (SegmentDistance(xz, a, b) < radius + (tall ? TallMargin : LowMargin))
-                    return false;
+            if (!flat)
+                foreach (var (a, b) in _lanes)
+                    if (SegmentDistance(xz, a, b) < radius + (tall ? TallMargin : LowMargin))
+                        return false;
             foreach (var l in _landmarks)
                 if (Vector2.Distance(l, xz) < radius + LandmarkMargin)
                     return false;
@@ -226,6 +229,31 @@ namespace WingingIt.Editor
         public void Count(string name) => _counts[name] = _counts.TryGetValue(name, out int n) ? n + 1 : 1;
 
         public void Claim(Vector2 xz, float radius) => _footprints.Add((xz, radius));
+
+        /// <summary>Claims a footprint and takes the terrain's grass and flowers off it at <see cref="Finish"/> (a road, a yard).</summary>
+        public void ClaimBare(Vector2 xz, float radius)
+        {
+            Claim(xz, radius);
+            _bare.Add((xz, radius));
+        }
+
+        /// <summary>How far (m) <paramref name="xz"/> is from the nearest airfield's flat pad; 0 on one.</summary>
+        public float OffPads(Vector2 xz)
+        {
+            float best = float.MaxValue;
+            foreach (var field in Map.layout.airfields)
+                best = Mathf.Min(best, PadOutside(field, xz));
+            return best;
+        }
+
+        /// <summary>How far (m) <paramref name="xz"/> is from the nearest landmark.</summary>
+        public float OffLandmarks(Vector2 xz)
+        {
+            float best = float.MaxValue;
+            foreach (var l in _landmarks)
+                best = Mathf.Min(best, Vector2.Distance(l, xz));
+            return best;
+        }
 
         /// <summary>
         /// A static piece at <paramref name="xz"/> on the ground (its lowest point under the footprint, less
@@ -362,6 +390,32 @@ namespace WingingIt.Editor
             return planted;
         }
 
+        /// <summary>Zeroes every detail layer's cells under the <see cref="ClaimBare"/> footprints.</summary>
+        void ClearDetails()
+        {
+            if (_bare.Count == 0 || _data.detailPrototypes.Length == 0)
+                return;
+            int res = _data.detailResolution;
+            float cell = _data.size.x / res;
+            for (int layer = 0; layer < _data.detailPrototypes.Length; layer++)
+            {
+                var map = _data.GetDetailLayer(0, 0, res, res, layer);
+                foreach (var (xz, radius) in _bare)
+                {
+                    var n = Normalized(xz);
+                    int cx = Mathf.FloorToInt(n.x * res), cz = Mathf.FloorToInt(n.y * res), reach = Mathf.CeilToInt(radius / cell) + 1;
+                    for (int iz = Mathf.Max(0, cz - reach); iz <= Mathf.Min(res - 1, cz + reach); iz++)
+                    for (int ix = Mathf.Max(0, cx - reach); ix <= Mathf.Min(res - 1, cx + reach); ix++)
+                    {
+                        var c = new Vector2(_origin.x + (ix + 0.5f) * cell, _origin.z + (iz + 0.5f) * cell);
+                        if (Vector2.Distance(c, xz) < radius + cell * 0.5f)
+                            map[iz, ix] = 0;
+                    }
+                }
+                _data.SetDetailLayer(0, 0, layer, map);
+            }
+        }
+
         /// <summary>
         /// Adds the pack trees to the terrain's own, takes the terrain's trees out from under every footprint, marks
         /// still pieces static and logs what went where.
@@ -377,6 +431,7 @@ namespace WingingIt.Editor
                     instances.Add(tree);
             }
             int removed = _data.treeInstances.Length - instances.Count;
+            ClearDetails();
             foreach (var (prefab, xz, scale) in _trees)
             {
                 int index = prototypes.FindIndex(p => p.prefab == prefab);

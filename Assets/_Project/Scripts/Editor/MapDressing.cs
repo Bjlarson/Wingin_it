@@ -211,12 +211,51 @@ namespace WingingIt.Editor
                 return;
             var d = new D(map, world, terrain, "Prairie");
 
-            // Homesteads on the level ground, each with its fields round it.
-            foreach (var f in d.Sites(16, 650f, p => d.Slope(p) < 5f && d.Roughness(p, 45f) < 4f && d.Clear(p, 75f, false)))
-                Farm(d, pack, f);
+            // Where the homesteads and hamlets go, chosen first so the roads can run to them.
+            var farms = d.Sites(16, 650f, p => d.Slope(p) < 5f && d.Roughness(p, 45f) < 4f && d.Clear(p, 75f, false));
+            var hamlets = d.Sites(3, 1600f, p => d.Slope(p) < 6f && d.Roughness(p, 50f) < 5f && d.Clear(p, 95f, false)
+                && farms.TrueForAll(f => Vector2.Distance(f, p) > 300f));
+
+            // The roads: one down the valley from home to home, then a lane from each farm, hamlet and capture field to
+            // the nearest road, nearest first, so the farms string together along the lanes.
+            var roads = new MapRoads(d);
+            foreach (var f in farms)
+                roads.Block(f, 52f);
+            foreach (var h in hamlets)
+                roads.Block(h, 70f);
+            var homes = map.layout.airfields.FindAll(a => a.home);
+            homes.Sort((a, b) => a.position.y.CompareTo(b.position.y));
+            if (homes.Count >= 2 && roads.Connect(PadRing(d, homes[0]), PadRing(d, homes[^1]), 10f, 40000f) == null)
+                Debug.LogWarning("[Winging It] Broad Reach: no way down the valley for the road.");
+            var gates = new Dictionary<Vector2, float>();
+            var pending = new List<(Vector2 at, float radius, AirfieldAnchor field)>();
+            foreach (var f in farms)
+                pending.Add((f, 46f, null));
+            foreach (var h in hamlets)
+                pending.Add((h, 75f, null));
+            foreach (var a in map.layout.airfields)
+                if (!a.home)
+                    pending.Add((a.position, 0f, a));
+            while (pending.Count > 0)
+            {
+                pending.Sort((a, b) => roads.DistanceToNetwork(a.at).CompareTo(roads.DistanceToNetwork(b.at)));
+                var (at, radius, field) = pending[0];
+                pending.RemoveAt(0);
+                var lane = field != null
+                    ? roads.Connect(PadRing(d, field), null, 7f)
+                    : roads.Connect(new List<Vector2>(D.Ring(at, radius + 14f, 24)), null, 7f, hub: (at, radius - 2f));
+                if (lane != null && field == null)
+                    gates[at] = D.YawToward(at - lane[0]);
+            }
+            roads.Build(d.Group, MapTerrainBuilder.TerrainFolder + $"/{map.name}_Roads.asset");
+            Debug.Log($"[Winging It] Broad Reach roads: {roads.Count}, {roads.TotalLength / 1000f:F1} km");
+
+            // Homesteads on the level ground, the gate on the lane, fields round the yard.
+            foreach (var f in farms)
+                Farm(d, pack, f, gates.TryGetValue(f, out float gateYaw) ? gateYaw : d.Range(0f, 360f));
 
             // Hamlets: a church, a water tower and a few houses round a green.
-            foreach (var h in d.Sites(3, 1600f, p => d.Slope(p) < 6f && d.Roughness(p, 50f) < 5f && d.Clear(p, 95f, false)))
+            foreach (var h in hamlets)
             {
                 float yaw = d.Range(0f, 360f);
                 d.Put(pack, "Church", h, yaw, solid: true, sink: 0.3f);
@@ -239,15 +278,38 @@ namespace WingingIt.Editor
                 d.Rotor(pack, "WindmillSails", "Windmill", mill, d.Range(28f, 40f));
             }
 
-            // The patchwork between the farms: blocks of fields with hay and the odd herd.
-            foreach (var c in d.Sites(34, 420f, p => d.Slope(p) < 6f && d.Roughness(p, 40f) < 4f && d.Clear(p, 60f, false)))
+            // The patchwork over all the level ground: strips running across the valley, cut into big fields of one crop
+            // each, every field squared to one survey grid with a headland between; some fields lie fallow as meadow,
+            // some have a windbreak of poplars down one side or hay at a corner.
+            float grid = d.Range(-4f, 4f), reach = map.boundaryRadius;
+            int sown = 0;
+            for (float z = -reach; z < reach;)
             {
-                float yaw = d.Range(0f, 90f);
-                int w = d.Rng.Next(2, 4), l = d.Rng.Next(2, 4);
-                Fields(d, pack, c, yaw, -w * 0.5f + 0.5f, w * 0.5f - 0.5f, -l * 0.5f + 0.5f, l * 0.5f - 0.5f);
-                if (d.Rng.NextDouble() < 0.4)
-                    d.Grove(pack, new[] { "HayBale", "HayBale", "HayStack" }, c + D.Rotate(new Vector2(0f, l * 21f + 10f), yaw), 14f, 4, p => d.Slope(p) < 10f);
+                int rows = d.Rng.Next(2, 4);
+                float stripZ = z + rows * Tile * 0.5f;
+                for (float x = -reach + d.Range(0f, 3f * Tile); x < reach;)
+                {
+                    int cols = d.Rng.Next(3, 6);
+                    var c = D.Rotate(new Vector2(x + cols * Tile * 0.5f, stripZ), grid);
+                    x += cols * Tile + Headland;
+                    if (d.Rng.NextDouble() < 0.15 || d.Slope(c) > 6f || !Field(d, pack, c, grid, cols, rows, d.Pick(Crops), 0.35f))
+                        continue;
+                    sown++;
+                    float halfX = cols * Tile * 0.5f, halfZ = rows * Tile * 0.5f;
+                    if (d.Rng.NextDouble() < 0.3)
+                        for (float s = -halfZ; s <= halfZ; s += 10f)
+                        {
+                            var p = c + D.Rotate(new Vector2(halfX + Headland * 0.5f, s), grid);
+                            if (d.Slope(p) < 14f && d.Clear(p, 2f, false, flat: true))
+                                d.Tree(pack, "TreePoplar", p, 0.9f, 1.15f);
+                        }
+                    if (d.Rng.NextDouble() < 0.3)
+                        d.Grove(pack, new[] { "HayBale", "HayBale", "HayStack" }, c + D.Rotate(new Vector2(-halfX - Headland * 0.5f, halfZ), grid), 8f, 4,
+                            p => d.Slope(p) < 10f);
+                }
+                z += rows * Tile + Headland;
             }
+            Debug.Log($"[Winging It] Broad Reach patchwork: {sown} fields");
             foreach (var c in d.Sites(16, 500f, p => d.Slope(p) < 8f && d.Clear(p, 30f, false)))
                 d.Grove(pack, new[] { "Cow" }, c, 28f, 7, p => d.Slope(p) < 10f, 0.95f, 1.05f);
 
@@ -262,9 +324,30 @@ namespace WingingIt.Editor
             d.Finish();
         }
 
-        static void Farm(D d, MapPackModels pack, Vector2 f)
+        /// <summary>Points just off an airfield's pad all the way round, for a road to start or end at.</summary>
+        static List<Vector2> PadRing(D d, AirfieldAnchor field)
         {
-            float yaw = d.Range(0f, 360f);
+            var ring = new List<Vector2>();
+            float reach = MapTerrainBuilder.PadHalfSize.magnitude + 40f;
+            for (float z = -reach; z <= reach; z += 12f)
+            for (float x = -reach; x <= reach; x += 12f)
+            {
+                var p = field.position + new Vector2(x, z);
+                float off = d.OffPads(p);
+                if (off is > 18f and < 34f)
+                    ring.Add(p);
+            }
+            return ring;
+        }
+
+        /// <summary>
+        /// The crop tiles' scale, and so their pitch (m): the pack's 40 m tiles doubled, so the fields read as farmland
+        /// from the air; and the headland (m) left between neighbouring fields.
+        /// </summary>
+        const float TileScale = 2f, Tile = 40f * TileScale, Headland = 16f;
+
+        static void Farm(D d, MapPackModels pack, Vector2 f, float yaw)
+        {
             Vector2 L(float x, float z) => f + D.Rotate(new Vector2(x, z), yaw);
             d.Put(pack, "Barn", L(4f, 14f), yaw, solid: true, sink: 0.3f);
             d.Put(pack, "Farmhouse", L(-26f, -8f), yaw + 90f, solid: true, sink: 0.3f);
@@ -275,7 +358,7 @@ namespace WingingIt.Editor
             d.Rotor(pack, "WindpumpRotor", "Windpump", pump, d.Range(90f, 150f));
             d.Put(pack, "HayStack", L(-6f, -18f), d.Range(0f, 360f));
             d.Grove(pack, new[] { "HayBale" }, L(10f, -26f), 9f, 3, p => true);
-            // Fence round the yard, a gate gap in the near side.
+            // Fence round the yard, the gate gap in the near side, where the lane comes in.
             for (int side = 0; side < 4; side++)
                 for (int k = 0; k < 7; k++)
                 {
@@ -287,28 +370,54 @@ namespace WingingIt.Editor
                     if (d.Slope(p) < 15f)
                         d.Put(pack, "Fence", p, yaw + (side % 2 == 0 ? 0f : 90f), y: d.Ground(p) - 0.1f);
                 }
-            d.Grove(pack, new[] { "Cow" }, L(0f, -64f), 16f, 5, p => d.Slope(p) < 10f, 0.95f, 1.05f);
-            // Fields beyond the yard, front and back, and a windbreak of poplars down one side.
-            Fields(d, pack, f, yaw, -3f, 3f, 2f, 3.5f);
-            Fields(d, pack, f, yaw, -2.5f, 2.5f, -3.5f, -2.5f);
-            for (float z = -100f; z <= 150f; z += 10f)
+            // A paddock of cows off to one side of the gate.
+            d.Grove(pack, new[] { "Cow" }, L(d.Rng.NextDouble() < 0.5 ? -28f : 28f, -85f), 14f, 5, p => d.Slope(p) < 10f, 0.95f, 1.05f);
+            // The farm's own fields behind and either side of the yard, one crop each, and a windbreak down one side.
+            Field(d, pack, L(0f, 52f + Tile), yaw, 3, 2, d.Pick(Crops), 0.5f);
+            Field(d, pack, L(-52f - Tile, -40f), yaw, 2, 2, d.Pick(Crops), 0.5f);
+            Field(d, pack, L(52f + Tile, -40f), yaw, 2, 2, d.Pick(Crops), 0.5f);
+            for (float z = -120f; z <= 212f; z += 10f)
             {
-                var p = L(-150f, z);
+                var p = L(-60f - 2f * Tile, z);
                 if (d.Slope(p) < 14f && d.Clear(p, 3f, false, ignoreFootprints: true))
                     d.Tree(pack, "TreePoplar", p, 0.9f, 1.15f);
             }
         }
 
-        /// <summary>A block of 42 m field tiles in the frame of (<paramref name="c"/>, <paramref name="yaw"/>), tile indices i0..i1 by j0..j1.</summary>
-        static void Fields(D d, MapPackModels pack, Vector2 c, float yaw, float i0, float i1, float j0, float j1)
+        /// <summary>
+        /// One field of <paramref name="crop"/>: <paramref name="cols"/> by <paramref name="rows"/> tiles of
+        /// <see cref="Tile"/> m round <paramref name="c"/>, squared to <paramref name="yaw"/>, its rows all one way. Tiles
+        /// that would land on a road, a building, a pad or rough ground are left out, and the field isn't sown at all
+        /// unless at least <paramref name="minShare"/> of it fits.
+        /// </summary>
+        static bool Field(D d, MapPackModels pack, Vector2 c, float yaw, int cols, int rows, string crop, float minShare)
         {
-            for (float j = j0; j <= j1 + 0.01f; j += 1f)
-            for (float i = i0; i <= i1 + 0.01f; i += 1f)
+            var tiles = new List<Vector2>();
+            for (int j = 0; j < rows; j++)
+            for (int i = 0; i < cols; i++)
             {
-                var p = c + D.Rotate(new Vector2(i * 42f, j * 42f), yaw);
-                if (d.Slope(p) < 9f && d.Roughness(p, 20f) < 5f && d.Clear(p, 22f, false))
-                    d.Lay(pack, d.Pick(Crops), p, yaw + (d.Rng.NextDouble() < 0.5 ? 0f : 90f), 0.15f);
+                var p = c + D.Rotate(new Vector2((i - (cols - 1) * 0.5f) * Tile, (j - (rows - 1) * 0.5f) * Tile), yaw);
+                if (d.Slope(p) < 8f && d.Roughness(p, Tile * 0.5f) < 7f && d.Clear(p, Tile * 0.5f - 2f, false, flat: true) && Corners(p, 0.45f)
+                        .TrueForAll(q => d.Slope(q) < 10f && d.Clear(q, 3f, false, flat: true)))
+                    tiles.Add(p);
             }
+            if (tiles.Count < Mathf.CeilToInt(cols * rows * minShare))
+                return false;
+            float turn = d.Rng.NextDouble() < 0.5 ? 0f : 90f;
+            foreach (var p in tiles)
+            {
+                d.Lay(pack, crop, p, yaw + turn, 0.15f * TileScale, TileScale);
+                // Lay claims a disc inside the square: claim its corners too, so the terrain's trees come out of them.
+                foreach (var q in Corners(p, 0.275f))
+                    d.Claim(q, Tile * 0.25f);
+            }
+            return true;
+
+            List<Vector2> Corners(Vector2 p, float f) => new()
+            {
+                p + D.Rotate(new Vector2(-f, -f) * Tile, yaw), p + D.Rotate(new Vector2(f, -f) * Tile, yaw),
+                p + D.Rotate(new Vector2(-f, f) * Tile, yaw), p + D.Rotate(new Vector2(f, f) * Tile, yaw),
+            };
         }
 
         // ------------------------------------------------------------------------------------------ The Archipelago
