@@ -34,6 +34,11 @@ namespace WingingIt.Profile
         public string equippedDecal = PlayerProfile.NoDecalId;
         /// <summary>When the free gift was last claimed (UTC ticks); 0 = never. See <see cref="FreeGift"/>.</summary>
         public long lastGiftUtcTicks;
+        /// <summary>
+        /// Store transaction ids already granted (coin packs), so a purchase the store hands
+        /// over twice (a restore, a retried delivery) pays once. See <see cref="Purchases"/>.
+        /// </summary>
+        public List<string> grantedPurchases = new();
 
         public ProfileData Clone() => new()
         {
@@ -51,6 +56,7 @@ namespace WingingIt.Profile
             ownedDecals = new List<string>(ownedDecals ?? new List<string>()),
             equippedDecal = equippedDecal,
             lastGiftUtcTicks = lastGiftUtcTicks,
+            grantedPurchases = new List<string>(grantedPurchases ?? new List<string>()),
         };
     }
 
@@ -139,6 +145,28 @@ namespace WingingIt.Profile
 
         /// <summary>When the free gift was last claimed (UTC ticks), 0 if never.</summary>
         public long LastGiftUtcTicks => _data.lastGiftUtcTicks;
+
+        /// <summary>True when the store transaction <paramref name="transactionId"/> has been granted already.</summary>
+        public bool HasPurchase(string transactionId) =>
+            !string.IsNullOrEmpty(transactionId) && _data.grantedPurchases.Contains(transactionId);
+
+        /// <summary>
+        /// Grants a validated coin pack in one save: adds <paramref name="coins"/> and records
+        /// <paramref name="transactionId"/>. False, nothing changes, if that transaction was granted before.
+        /// </summary>
+        public bool GrantPurchase(string transactionId, int coins)
+        {
+            if (string.IsNullOrEmpty(transactionId))
+                throw new ArgumentException("No transaction id", nameof(transactionId));
+            if (coins < 0)
+                throw new ArgumentOutOfRangeException(nameof(coins), coins, "Spend coins with TryBuy");
+            if (HasPurchase(transactionId))
+                return false;
+            _data.grantedPurchases.Add(transactionId);
+            _data.coins = (int)Math.Min((long)_data.coins + coins, int.MaxValue);
+            Commit();
+            return true;
+        }
 
         /// <summary>A copy of the saved record (for the cloud save or a debug view); changing it changes nothing.</summary>
         public ProfileData Snapshot() => _data.Clone();
@@ -339,6 +367,7 @@ namespace WingingIt.Profile
             _data.ownedDecals = d.ownedDecals;
             _data.equippedDecal = d.equippedDecal;
             _data.lastGiftUtcTicks = d.lastGiftUtcTicks;
+            _data.grantedPurchases = d.grantedPurchases;
             Save();
             Changed?.Invoke();
         }
@@ -375,6 +404,7 @@ namespace WingingIt.Profile
             d.revision = Math.Max(0, d.revision);
             d.lastGiftUtcTicks = Math.Max(0, d.lastGiftUtcTicks);
             d.playerId ??= "";
+            d.grantedPurchases = Distinct(d.grantedPurchases);
             var owned = Owned(DefaultSkinId, d.ownedSkins);
             d.ownedSkins = owned;
             if (string.IsNullOrEmpty(d.equippedSkin) || !owned.Contains(d.equippedSkin))
@@ -388,6 +418,15 @@ namespace WingingIt.Profile
             d.ownedDecals = Owned(NoDecalId, d.ownedDecals);
             if (string.IsNullOrEmpty(d.equippedDecal) || !d.ownedDecals.Contains(d.equippedDecal))
                 d.equippedDecal = NoDecalId;
+        }
+
+        static List<string> Distinct(List<string> ids)
+        {
+            var list = new List<string>();
+            foreach (string id in ids ?? new List<string>())
+                if (!string.IsNullOrEmpty(id) && !list.Contains(id))
+                    list.Add(id);
+            return list;
         }
 
         /// <summary><paramref name="first"/>, then the other ids in <paramref name="ids"/>, minus blanks and repeats.</summary>

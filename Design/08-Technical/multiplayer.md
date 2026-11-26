@@ -125,7 +125,7 @@ Last updated: 2026-10-30
 | ~~Server hosting~~ | **Edgegap** (decided 2026-10-30) | Per-match containers, pay per use, scale to zero (the server stops its own deployment once empty); see `Server/README.md` |
 | ~~Matchmaking~~ | **Edgegap's matchmaker** (decided 2026-10-30) | A profile per mode, quick-join; LAN discovery without one |
 | ~~Accounts / save / economy~~ | **Unity Gaming Services**: Authentication + Cloud Save (decided 2026-11-04) | Anonymous sign-in first; Cloud Code for the server-side payout later; the coin economy stays our own `PlayerProfile` rather than UGS Economy for now |
-| IAP | Unity IAP (App Store, Google Play, PC store) | Server-side receipt validation |
+| ~~IAP~~ | **Unity IAP** on iOS / Android, **Steam microtransactions** (Steamworks.NET) on PC (decided 2026-11-18) | Server-side receipt validation; see [economy](../01-Game-Design/economy-and-monetization.md#stores-by-platform-decided-2026-11-18) |
 | Ads | Unity LevelPlay (rewarded, mobile) | |
 
 ## Cost Notes

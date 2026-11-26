@@ -52,5 +52,5 @@ Last updated: 2026-10-19
 
 5. **Loot box compliance:** selling coins for random items needs odds disclosure and region handling → [economy](../01-Game-Design/economy-and-monetization.md#-loot-box-regulation)
 6. Server hosting provider and regions.
-7. PC storefront (Steam?).
+7. ~~PC storefront~~: **Steam** (decided 2026-11-18) → [economy](../01-Game-Design/economy-and-monetization.md#stores-by-platform-decided-2026-11-18)
 8. Final title?

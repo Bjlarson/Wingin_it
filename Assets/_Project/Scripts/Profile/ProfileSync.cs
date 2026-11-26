@@ -261,6 +261,8 @@ namespace WingingIt.Profile
             result.ownedExplosions.Remove(PlayerProfile.DefaultExplosionId);
             result.ownedDecals = Union(cloud.ownedDecals, local.ownedDecals); // likewise "none"
             result.ownedDecals.Remove(PlayerProfile.NoDecalId);
+            // a purchase granted on either copy stays granted, so a restore on another device can't pay it again
+            result.grantedPurchases = Union(cloud.grantedPurchases, local.grantedPurchases);
             push = ToJson(result) != cloudJson;
             return result;
         }

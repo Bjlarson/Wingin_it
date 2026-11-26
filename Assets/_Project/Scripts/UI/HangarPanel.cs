@@ -26,10 +26,11 @@ namespace WingingIt.UI
         const float PanelW = 720f, ShopTabRowH = 56f, LoadoutTabRowH = 76f, ClassRowH = 64f, MaxTileH = 156f, Gap = 16f;
         const float TileTextH = 70f; // a tile's name and status lines under its swatch
         const int Columns = 3;
-        const int TabRowFocus = -1, SectionRowFocus = -2;
+        const int TabRowFocus = -1, SectionRowFocus = -2, ConfirmFocus = -3;
+        const float ConfirmH = 56f; // the shop's CONFIRM button under the grid
 
-        public enum Section { Loadout, Shop, Prizes }
-        static readonly string[] SectionNames = { "LOADOUT", "SHOP", "PRIZES" };
+        public enum Section { Loadout, Shop, Prizes, Coins }
+        static readonly string[] SectionNames = { "LOADOUT", "SHOP", "PRIZES", "COINS" };
         static readonly string[] ShopTabNames = { "SKINS", "DECALS", "TRAILS", "BLASTS" };
         static readonly string[] LoadoutTabNames = { "SKIN", "NOSE ART", "TRAIL", "BLAST" };
 
@@ -38,13 +39,17 @@ namespace WingingIt.UI
         int _class;
         Section _section;
         Locker.Slot _tab;
-        string _armed; // the priced skin, emblem, trail or blast waiting for its confirming press
+        string _armed; // the priced skin, emblem, trail or blast picked in the shop, waiting for CONFIRM
         // Prize machine: the last spin's prize is held back until the reel stops.
         Prize _prize;
         float _spunAt = -10f;
         string _prizeNote;
         const float ReelTime = 1.4f;
         readonly System.Random _rng = new();
+        // Coin packs: the one picked in COINS (waiting for CONFIRM), the last purchase's note, and whether a checkout is open.
+        int _pack = -1;
+        string _storeNote;
+        bool _buying;
 
         public HangarPanel(GlassGUI g) => _g = g;
 
@@ -98,7 +103,18 @@ namespace WingingIt.UI
 
         /// <summary>The highlighted tile's item id, or null when the focus is on a row or the SHOP tile.</summary>
         string FocusedId<T>(IReadOnlyList<T> list, System.Func<T, string> id) =>
-            _section != Section.Prizes && _focus >= 0 && _focus < list.Count ? id(list[_focus]) : null;
+            _section is Section.Prizes or Section.Coins ? null
+            : _focus == ConfirmFocus ? (ArmedIndex >= 0 && ArmedIndex < list.Count ? id(list[ArmedIndex]) : null)
+            : _focus >= 0 && _focus < list.Count ? id(list[_focus]) : null;
+
+        /// <summary>The tile of the item picked in the shop (waiting for CONFIRM), or -1.</summary>
+        int ArmedIndex => _armed == null ? -1 : _tab switch
+        {
+            Locker.Slot.Decal => IndexOf(Decals, d => d.id == _armed),
+            Locker.Slot.Trail => IndexOf(Trails, t => t.id == _armed),
+            Locker.Slot.Blast => IndexOf(Blasts, b => b.id == _armed),
+            _ => IndexOf(Skins, sk => sk.id == _armed),
+        };
 
         /// <summary>Opens the LOADOUT on the skin tab at the equipped skin, shown on <paramref name="classIndex"/> (the class picked last).</summary>
         public void Open(int classIndex)
@@ -112,6 +128,7 @@ namespace WingingIt.UI
         void ShowSection(Section section)
         {
             _section = section;
+            _storeNote = null;
             ShowTab(_tab);
         }
 
@@ -120,6 +137,7 @@ namespace WingingIt.UI
         {
             _tab = tab;
             _armed = null;
+            _pack = -1;
             _focus = Mathf.Max(0, tab switch
             {
                 Locker.Slot.Decal => IndexOf(Decals, d => d.id == P.EquippedDecal),
@@ -162,6 +180,16 @@ namespace WingingIt.UI
                 return true;
             if (nav.PrevTab) _class = MenuMath.Step(_class, -1, classCount);
             if (nav.NextTab) _class = MenuMath.Step(_class, 1, classCount);
+            if (_section == Section.Coins && _focus >= 0)
+            {
+                if (nav.Up)
+                    _focus = _focus > 0 ? _focus - 1 : SectionRowFocus;
+                else if (nav.Down)
+                    _focus = Mathf.Min(_focus + 1, CoinRows - 1);
+                else if (nav.Confirm)
+                    PressCoinRow(_focus);
+                return false;
+            }
             if (_section == Section.Prizes && _focus >= 0)
             {
                 if (nav.Up)
@@ -183,7 +211,7 @@ namespace WingingIt.UI
                     _focus = SectionRowFocus;
                 }
                 else if (nav.Down || nav.Confirm)
-                    _focus = _section == Section.Prizes ? 0 : TabRowFocus;
+                    _focus = _section is Section.Prizes or Section.Coins ? 0 : TabRowFocus;
                 return false;
             }
             if (_focus == TabRowFocus)
@@ -199,16 +227,27 @@ namespace WingingIt.UI
                     _focus = 0;
                 return false;
             }
+            if (_focus == ConfirmFocus)
+            {
+                if (nav.Up)
+                    _focus = Mathf.Max(0, ArmedIndex);
+                else if (nav.Confirm)
+                    ConfirmBuy();
+                return false;
+            }
             int n = TileCount;
-            int was = _focus;
             if (nav.Left) _focus = MenuMath.Step(_focus, -1, n);
             if (nav.Right) _focus = MenuMath.Step(_focus, 1, n);
             if (nav.Up) _focus = _focus - Columns >= 0 ? _focus - Columns : TabRowFocus;
             if (nav.Down && _focus / Columns < (n - 1) / Columns) _focus = Mathf.Min(_focus + Columns, n - 1);
-            if (_focus != was)
-                _armed = null;
+            else if (nav.Down && _section == Section.Shop && _armed != null)
+                _focus = ConfirmFocus;
             if (nav.Confirm && _focus >= 0)
+            {
                 Press(_focus);
+                if (_section == Section.Shop && _armed != null)
+                    _focus = ConfirmFocus; // picked: the keyboard goes on to CONFIRM
+            }
             return false;
         }
 
@@ -248,6 +287,22 @@ namespace WingingIt.UI
                 GoShopping();
                 return;
             }
+            if (_section == Section.Shop && _armed != null && _armed == ItemId(index))
+                return; // already picked: CONFIRM buys it
+            PressItem(index);
+        }
+
+        string ItemId(int index) => _tab switch
+        {
+            Locker.Slot.Decal => Decals[index].id,
+            Locker.Slot.Trail => Trails[index].id,
+            Locker.Slot.Blast => Blasts[index].id,
+            _ => Skins[index].id,
+        };
+
+        /// <summary>The shop's rules for a press (<see cref="Shop.Press"/>): equip, claim, pick (arm), or buy the picked one.</summary>
+        void PressItem(int index)
+        {
             switch (_tab)
             {
                 case Locker.Slot.Trail:
@@ -265,19 +320,34 @@ namespace WingingIt.UI
             }
         }
 
+        /// <summary>CONFIRM under the shop grid: buys the picked item and wears it.</summary>
+        void ConfirmBuy()
+        {
+            int i = ArmedIndex;
+            if (i < 0)
+                return;
+            PressItem(i); // the second press on an armed item buys it
+            _focus = i;
+        }
+
         /// <summary>Draws the panel. True when the back arrow was clicked.</summary>
         public bool Draw(float width, float height, MenuNav nav, float glow, IReadOnlyList<FlightStats> classes)
         {
             if (_section == Section.Prizes)
                 return DrawPrizes(width, height, glow);
+            if (_section == Section.Coins)
+                return DrawCoinStore(width, height, glow);
             int items = ItemCount, n = TileCount;
-            _focus = Mathf.Clamp(_focus, SectionRowFocus, n - 1);
+            if (_focus == ConfirmFocus && ArmedIndex < 0)
+                _focus = 0;
+            if (_focus != ConfirmFocus)
+                _focus = Mathf.Clamp(_focus, SectionRowFocus, n - 1);
             _class = classes.Count > 0 ? Mathf.Clamp(_class, 0, classes.Count - 1) : 0;
             var stats = classes.Count > 0 ? classes[_class] : null;
 
             // Tiles shrink (swatch first) when a long grid wouldn't fit the screen.
             float tabRowH = InLoadout ? LoadoutTabRowH : ShopTabRowH;
-            float chrome = 96f + tabRowH + ClassRowH + 64f;
+            float chrome = 96f + tabRowH + ClassRowH + 64f + (_section == Section.Shop ? ConfirmH + Gap : 0f);
             int rows = (n + Columns - 1) / Columns;
             float tileH = Mathf.Clamp((height - 64f - chrome) / Mathf.Max(1, rows) - Gap, TileTextH + 40f, MaxTileH);
             float panelH = chrome + rows * (tileH + Gap);
@@ -312,7 +382,9 @@ namespace WingingIt.UI
                     default: DrawTile(r, i, Skins[i], stats, nav); break;
                 }
             }
-            int f = Mathf.Max(0, _focus);
+            if (_section == Section.Shop)
+                DrawConfirm(new Rect(panel.x + 36f, top + rows * (tileH + Gap), panel.width - 72f, ConfirmH));
+            int f = _focus == ConfirmFocus ? Mathf.Max(0, ArmedIndex) : Mathf.Max(0, _focus);
             string foot = f >= items ? ShopTileNote()
                 : _tab switch
                 {
@@ -417,10 +489,140 @@ namespace WingingIt.UI
             return back;
         }
 
+        static IStoreBackend Store => Purchases.Backend;
+
+        static string PriceOf(StoreProduct p) => Store?.PriceText(p.Id) ?? p.UsdText;
+
+        /// <summary>Opens the store's checkout for <paramref name="product"/>; the note on the panel says how it ended.</summary>
+        void BuyForMoney(StoreProduct product)
+        {
+            if (product == null || _buying)
+                return;
+            var store = Store;
+            if (store == null || !store.Ready)
+            {
+                _storeNote = "THE STORE ISN'T AVAILABLE RIGHT NOW";
+                return;
+            }
+            _buying = true;
+            _storeNote = "WAITING FOR THE STORE…";
+            store.Buy(product.Id, receipt =>
+            {
+                _buying = false;
+                _storeNote = receipt.Status switch
+                {
+                    ReceiptStatus.Validated => Purchases.Apply(P, receipt) == Purchases.Outcome.Granted
+                        ? $"+{Coins(product.Coins)} COINS" : "ALREADY BOUGHT",
+                    ReceiptStatus.Cancelled => "PURCHASE CANCELLED",
+                    ReceiptStatus.Pending => "WAITING FOR APPROVAL. IT ARRIVES ONCE APPROVED",
+                    _ => "THE PURCHASE DIDN'T GO THROUGH. YOU HAVEN'T BEEN CHARGED",
+                };
+            });
+        }
+
+        static readonly Color Gold = new(1f, 0.82f, 0.35f);
+
+        /// <summary>The COINS section's rows: the four packs, then CONFIRM.</summary>
+        static int CoinRows => ConfirmRow + 1;
+        static int ConfirmRow => StoreProducts.Packs.Length;
+
+        /// <summary>A pack row picks that pack (the keyboard moves on to CONFIRM); CONFIRM buys the picked one.</summary>
+        void PressCoinRow(int row)
+        {
+            if (row < ConfirmRow)
+            {
+                if (Purchases.CoinPacksAllowed(Purchases.Region) && Store != null && !_buying)
+                {
+                    _pack = row;
+                    _storeNote = null;
+                    _focus = ConfirmRow;
+                }
+                return;
+            }
+            if (_pack >= 0 && _pack < ConfirmRow && !_buying)
+            {
+                var pack = StoreProducts.CoinPacks()[_pack];
+                _pack = -1;
+                BuyForMoney(pack);
+            }
+        }
+
+        /// <summary>The COINS section: a row per coin pack with its bonus and the store's price, and CONFIRM under them.</summary>
+        bool DrawCoinStore(float width, float height, float glow)
+        {
+            int rows = CoinRows;
+            _focus = Mathf.Clamp(_focus, SectionRowFocus, rows - 1);
+            bool allowed = Purchases.CoinPacksAllowed(Purchases.Region);
+            var store = Store;
+            const float rowH = 76f;
+            float panelH = 104f + rows * (rowH + 12f) + 140f;
+            if (!allowed)
+                _pack = -1;
+            var panel = new Rect(Mathf.Max(48f, width * 0.06f), Mathf.Max(32f, (height - panelH) / 2f), PanelW, panelH);
+            _g.Panel(panel, glow);
+            var backRect = new Rect(panel.x + 20f, panel.y + 22f, 52f, 52f);
+            bool hover = backRect.Contains(Event.current.mousePosition);
+            _g.Tracked(backRect, "‹", _g.Title, 0f, TextAnchor.MiddleCenter, hover ? Color.white : Alpha(White, 0.7f), 1.2f);
+            bool back = GUI.Button(backRect, GUIContent.none, GUIStyle.none);
+            DrawSections(new Rect(panel.x + 84f, panel.y + 24f, panel.width - 120f, 48f));
+            DrawCoins(new Rect(panel.x + 36f, panel.y + 24f, panel.width - 72f, 48f));
+            _g.Rule(new Rect(panel.x + 36f, panel.y + 80f, panel.width - 72f, 1f));
+
+            var packs = StoreProducts.CoinPacks();
+            float y = panel.y + 104f;
+            for (int i = 0; i < rows; i++)
+            {
+                var r = new Rect(panel.x + 36f, y + i * (rowH + 12f), panel.width - 72f, rowH);
+                bool live = !_buying && (i < packs.Count ? allowed && store != null : _pack >= 0);
+                bool focused = _focus == i || r.Contains(Event.current.mousePosition);
+                bool picked = i == _pack;
+                _g.RoundFill(r, 12f, Alpha(i == ConfirmRow && live ? Gold : Color.white, picked ? 0.2f : focused && live ? 0.16f : 0.06f));
+                _g.RoundStroke(r, 12f, picked ? 2.5f : focused ? 2f : 1f,
+                    picked ? Gold : Alpha(Color.white, focused ? 0.9f : 0.3f));
+                var tint = live ? Color.white : Alpha(White, 0.4f);
+                var inner = new Rect(r.x + 24f, r.y, r.width - 48f, r.height);
+                if (i == ConfirmRow)
+                {
+                    string label = _pack >= 0
+                        ? $"CONFIRM  ·  BUY {Coins(packs[_pack].Coins)} COINS FOR {PriceOf(packs[_pack])}"
+                        : "PICK A PACK, THEN CONFIRM";
+                    _g.Tracked(r, label, _g.Item, 2.6f, TextAnchor.MiddleCenter, live ? Gold : Alpha(White, 0.4f), 0.85f);
+                }
+                else
+                {
+                    var p = packs[i];
+                    _g.Tracked(inner, (picked ? "✓  " : "") + $"{Coins(p.Coins)} COINS", _g.Item, 2.6f, TextAnchor.MiddleLeft, picked ? Gold : tint);
+                    if (p.BonusPercent > 0)
+                        _g.Tracked(inner, $"+{p.BonusPercent}% BONUS", _g.Hint, 2.4f, TextAnchor.MiddleCenter,
+                            live ? Gold : Alpha(Steel, 0.5f));
+                    _g.Tracked(inner, allowed ? PriceOf(p) : "—", _g.Item, 2.4f, TextAnchor.MiddleRight, tint);
+                }
+                if (GUI.Button(r, GUIContent.none, GUIStyle.none))
+                {
+                    _focus = i;
+                    PressCoinRow(i);
+                }
+            }
+
+            var note = new Rect(panel.x + 36f, y + rows * (rowH + 12f) + 8f, panel.width - 72f, 40f);
+            string text = _storeNote
+                ?? (!allowed ? "COIN PACKS AREN'T SOLD IN YOUR REGION. EVERYTHING CAN STILL BE EARNED IN PLAY"
+                    : store == null ? "THE STORE ISN'T AVAILABLE ON THIS BUILD"
+                    : "COINS BUY COSMETICS ONLY. NOTHING FOR SALE CHANGES HOW A PLANE FLIES");
+            _g.Tracked(note, text, _g.Hint, 2.2f, TextAnchor.MiddleCenter, _storeNote != null ? Color.white : Steel);
+            _g.Foot(panel, "ONE-OFF PURCHASES. NO SUBSCRIPTIONS", "");
+            return back;
+        }
+
         /// <summary>LOADOUT and SHOP in the header: the open one bright, outlined while the keyboard focus is on the row.</summary>
         void DrawSections(Rect r)
         {
-            const float tracking = 4.2f, scale = 0.8f;
+            // as large as fits beside the coin counter, which shares the row
+            float room = r.width - CoinsWidth() - 24f, full = 0f;
+            for (int i = 0; i < SectionNames.Length; i++)
+                full += _g.TrackedWidth(SectionNames[i], _g.Title, 4.2f, 0.8f) + 24f + (i > 0 ? 12f : 0f);
+            float fit = Mathf.Clamp(room / full, 0.6f, 1f);
+            float tracking = 4.2f * fit, scale = 0.8f * fit;
             float x = r.x;
             for (int i = 0; i < SectionNames.Length; i++)
             {
@@ -509,6 +711,9 @@ namespace WingingIt.UI
             }
         }
 
+        /// <summary>How wide the coin counter draws: the number, a gap and COINS.</summary>
+        float CoinsWidth() => _g.TrackedWidth(Coins(P.Coins), _g.Numeral, 1.5f) + 12f + _g.TrackedWidth("COINS", _g.Hint, 2.4f);
+
         void DrawCoins(Rect r)
         {
             const string unit = "COINS";
@@ -532,15 +737,43 @@ namespace WingingIt.UI
             if (GUI.Button(right, GUIContent.none, GUIStyle.none)) _class = MenuMath.Step(_class, 1, classCount);
         }
 
+        /// <summary>
+        /// Under the shop grid: CONFIRM · BUY TIGER FOR 700 COINS (gold) once an item is picked, else a dim PICK AN
+        /// ITEM, THEN CONFIRM.
+        /// </summary>
+        void DrawConfirm(Rect r)
+        {
+            int i = ArmedIndex;
+            bool live = i >= 0;
+            bool focused = _focus == ConfirmFocus || (live && r.Contains(Event.current.mousePosition));
+            _g.RoundFill(r, 12f, Alpha(live ? Gold : Color.white, focused && live ? 0.2f : 0.06f));
+            _g.RoundStroke(r, 12f, focused ? 2f : 1f, Alpha(Color.white, focused ? 0.9f : 0.3f));
+            string label = "PICK AN ITEM, THEN CONFIRM";
+            if (live)
+            {
+                var (name, price) = _tab switch
+                {
+                    Locker.Slot.Decal => (Decals[i].displayName ?? Decals[i].id, Decals[i].price),
+                    Locker.Slot.Trail => (Trails[i].displayName ?? Trails[i].id, Trails[i].price),
+                    Locker.Slot.Blast => (Blasts[i].displayName ?? Blasts[i].id, Blasts[i].price),
+                    _ => (Skins[i].displayName ?? Skins[i].id, Skins[i].price),
+                };
+                label = $"CONFIRM  ·  BUY {name.ToUpperInvariant()} FOR {Coins(price)} COINS";
+            }
+            _g.Tracked(r, label, _g.Item, 2.6f, TextAnchor.MiddleCenter, live ? Gold : Alpha(White, 0.4f), 0.85f);
+            if (live && GUI.Button(r, GUIContent.none, GUIStyle.none))
+            {
+                _focus = ConfirmFocus;
+                ConfirmBuy();
+            }
+        }
+
         /// <summary>A tile's frame and focus, hover-to-focus, and its press; <paramref name="body"/> draws the inside.</summary>
         void DrawFrame(Rect r, int index, bool equipped, MenuNav nav, System.Action<bool> body)
         {
             bool hover = r.Contains(Event.current.mousePosition);
             if (hover && nav.MouseMoved && Event.current.type == EventType.Repaint && _focus != index)
-            {
-                _focus = index;
-                _armed = null;
-            }
+                _focus = index; // the pick stays: CONFIRM sits under the grid
             bool focused = index == _focus;
             _g.RoundFill(r, 10f, Alpha(Color.white, focused ? 0.10f : 0.04f));
             _g.RoundStroke(r, 10f, focused ? 2f : 1f, Alpha(Color.white, focused ? 0.9f : equipped ? 0.45f : 0.14f));
@@ -560,6 +793,8 @@ namespace WingingIt.UI
                 var tint = focused ? Color.white : Alpha(White, 0.85f);
                 string name = (displayName ?? id).ToUpperInvariant();
                 _g.Tracked(new Rect(r.x + 14f, r.y + swatchH + 16f, r.width - 28f, 26f), name, _g.Item, 2.2f, TextAnchor.MiddleLeft, tint, 0.85f);
+                if (_armed == id)
+                    _g.RoundStroke(r, 10f, 2.5f, Gold);
                 var (status, color) = Status(id, price, offer);
                 _g.Tracked(new Rect(r.x + 14f, r.y + swatchH + 42f, r.width - 28f, 22f), status, _g.Hint, 2f, TextAnchor.MiddleLeft, color);
             });
@@ -698,7 +933,7 @@ namespace WingingIt.UI
         {
             ShopOffer.Equipped => ("EQUIPPED", Color.white),
             ShopOffer.Owned => ("OWNED", Steel),
-            ShopOffer.Buy when _armed == id => ("CONFIRM?", Color.white),
+            ShopOffer.Buy when _armed == id => ($"✓  {Coins(price)} COINS", Gold),
             ShopOffer.Buy => (price > 0 ? $"{Coins(price)} COINS" : "FREE", Alpha(White, 0.9f)),
             _ => ($"{Coins(price)} COINS", new Color(0.85f, 0.45f, 0.40f)),
         };
@@ -717,7 +952,7 @@ namespace WingingIt.UI
 
         string FootNote(string id, int price, ShopOffer offer, string otherwise) => offer switch
         {
-            ShopOffer.Buy when _armed == id => $"PRESS AGAIN TO BUY FOR {Coins(price)}",
+            ShopOffer.Buy when _armed == id => "CONFIRM BELOW TO BUY IT AND WEAR IT",
             ShopOffer.TooDear => $"{Coins(price - P.Coins)} MORE COINS NEEDED",
             _ => otherwise,
         };
