@@ -105,6 +105,8 @@ namespace WingingIt.Match
 
         /// <summary>The coins this match paid the player once it ended (see <see cref="CoinRates"/>); null before then.</summary>
         public CoinPayout? Payout { get; private set; }
+        /// <summary>The scoreboard's watch-an-ad double for <see cref="Payout"/> (see <see cref="DoubleCoinsOffer"/>); null before the match pays.</summary>
+        public DoubleCoinsOffer CoinDouble { get; private set; }
         /// <summary>The XP (and any level-up) this match gave the player once it ended (see <see cref="LevelRates"/>); null before then.</summary>
         public XpAward? Xp { get; private set; }
         /// <summary>The skin this match unlocked (the first-flight reward, <see cref="SkinCatalog.GrantFirstFlight"/>); null for none.</summary>
@@ -1261,6 +1263,7 @@ namespace WingingIt.Match
             int points = line != null ? line.Points : 0;
             bool won = winner != MatchScore.Draw && winner == PlayerTeam;
             Payout = CoinRates.Current.Pay(PlayerProfile.Current, points, won);
+            CoinDouble = new DoubleCoinsOffer(Payout.Value);
             Xp = LevelRates.Current.Award(PlayerProfile.Current, points, won);
             UnlockedSkin = SkinCatalog.Current.GrantFirstFlight(PlayerProfile.Current);
         }

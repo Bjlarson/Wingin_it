@@ -487,19 +487,50 @@ namespace WingingIt.UI
                 match.ChangeClassAtAirfield(index);
         }
 
+        const int ScorePlayAgain = 0, ScoreMenu = 1, ScoreDouble = 2;
+
+        /// <summary>The scoreboard's buttons left to right: PLAY AGAIN, the ad double while it's offered, MAIN MENU.</summary>
+        int[] ScoreboardButtons() =>
+            match.CoinDouble != null && match.CoinDouble.Offered(Profile.RewardedAds.Backend)
+                ? new[] { ScorePlayAgain, ScoreDouble, ScoreMenu }
+                : new[] { ScorePlayAgain, ScoreMenu };
+
         void ScoreboardInput()
         {
-            if (_nav.Left || _nav.Right || _nav.Up || _nav.Down)
-                _focus = 1 - Mathf.Clamp(_focus, 0, 1);
+            var buttons = ScoreboardButtons();
+            int at = Mathf.Max(0, Array.IndexOf(buttons, _focus));
+            _focus = buttons[at];
+            if (_nav.Left || _nav.Up)
+                _focus = buttons[MenuMath.Step(at, -1, buttons.Length)];
+            else if (_nav.Right || _nav.Down)
+                _focus = buttons[MenuMath.Step(at, 1, buttons.Length)];
             if (_nav.Confirm)
-            {
-                if (_focus == 1)
-                    match.ReturnToMainMenu();
-                else
-                    match.PlayAgain();
-            }
+                PressScoreboard(_focus);
             else if (_nav.Back)
                 match.ReturnToMainMenu();
+        }
+
+        void PressScoreboard(int button)
+        {
+            switch (button)
+            {
+                case ScoreMenu: match.ReturnToMainMenu(); break;
+                case ScoreDouble: match.CoinDouble?.Watch(Profile.PlayerProfile.Current, Profile.RewardedAds.Backend); break;
+                default: match.PlayAgain(); break;
+            }
+        }
+
+        /// <summary>WATCH AD · +N, LOADING AD while none is ready, AD PLAYING while one is on.</summary>
+        string DoubleLabel()
+        {
+            var offer = match.CoinDouble;
+            if (offer.Current == Profile.DoubleCoinsOffer.State.Showing)
+                return "AD PLAYING";
+            if (!offer.CanWatch(Profile.RewardedAds.Backend))
+                return "LOADING AD";
+            return offer.LastResult is Profile.AdResult.Failed or Profile.AdResult.Skipped
+                ? $"TRY AGAIN · +{offer.Bonus:#,0}"
+                : $"WATCH AD · +{offer.Bonus:#,0}";
         }
 
         void OpenSettings()
@@ -1500,14 +1531,22 @@ namespace WingingIt.UI
             _g.Tracked(new Rect(panel.x, panel.y + 100f, panel.width, 44f), line.ToUpperInvariant(), _g.Numeral, 3f, TextAnchor.MiddleCenter, Color.white);
             DrawPilotTables(panel, panel.y + 170f);
 
-            var again = new Rect(panel.x + panel.width / 2f - 400f, panel.yMax - 112f, 380f, 56f);
-            var menu = new Rect(panel.x + panel.width / 2f + 20f, panel.yMax - 112f, 380f, 56f);
-            HoverFocus(again, 0, ref _focus);
-            HoverFocus(menu, 1, ref _focus);
-            if (_g.Button(again, "PLAY AGAIN", _nav.Glyph("ENTER", "A"), _focus != 1, false, false, TextAnchor.MiddleCenter))
-                match.PlayAgain();
-            if (_g.Button(menu, "MAIN MENU", _nav.Glyph("ESC", "B"), _focus == 1, false, false, TextAnchor.MiddleCenter))
-                match.ReturnToMainMenu();
+            var buttons = ScoreboardButtons();
+            const float buttonGap = 20f;
+            float buttonW = buttons.Length == 3 ? 340f : 380f;
+            float buttonX = panel.center.x - (buttons.Length * buttonW + (buttons.Length - 1) * buttonGap) / 2f;
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                int b = buttons[i];
+                var r = new Rect(buttonX + i * (buttonW + buttonGap), panel.yMax - 112f, buttonW, 56f);
+                HoverFocus(r, b, ref _focus);
+                bool focused = b == _focus || (b == ScorePlayAgain && Array.IndexOf(buttons, _focus) < 0);
+                string label = b switch { ScoreMenu => "MAIN MENU", ScoreDouble => DoubleLabel(), _ => "PLAY AGAIN" };
+                string glyph = b switch { ScoreMenu => _nav.Glyph("ESC", "B"), ScoreDouble => null, _ => _nav.Glyph("ENTER", "A") };
+                bool dim = b == ScoreDouble && !match.CoinDouble.CanWatch(Profile.RewardedAds.Backend);
+                if (_g.Button(r, label, glyph, focused, dim, false, TextAnchor.MiddleCenter))
+                    PressScoreboard(b);
+            }
             if (match.Payout is { } payout)
                 DrawCoinBreakdown(panel, panel.y + 580f, payout, winner);
             if (match.Xp is { } xp)
@@ -1525,12 +1564,15 @@ namespace WingingIt.UI
             _g.Fill(new Rect(panel.x + 36f, top - 12f, panel.width - 72f, 1f), Alpha(Color.white, 0.1f));
             int points = match.Score.Get(match.Player)?.Points ?? 0;
             string winCaption = payout.Win > 0 ? "VICTORY" : winner == MatchScore.Draw ? "DRAW" : "NO WIN";
+            var offer = match.CoinDouble;
+            bool doubled = offer != null && offer.Current == Profile.DoubleCoinsOffer.State.Doubled;
+            int sum = offer != null ? offer.Total : payout.Total;
             (string label, int coins, string caption)[] cells =
             {
                 ("MATCH", payout.Base, "FINISHED"),
                 ("SCORE", payout.Score, $"{Mathf.Max(0, points):#,0} PTS"),
                 ("WIN BONUS", payout.Win, winCaption),
-                ("COINS", payout.Total, $"{Profile.PlayerProfile.Current.Coins:#,0} NOW"),
+                (doubled ? "COINS ×2" : "COINS", sum, $"{(doubled ? "AD DOUBLED · " : "")}{Profile.PlayerProfile.Current.Coins:#,0} NOW"),
             };
             const float cellW = 180f, gap = 52f;
             float x = panel.center.x - (cells.Length * cellW + (cells.Length - 1) * gap) / 2f;

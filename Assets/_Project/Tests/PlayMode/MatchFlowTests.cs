@@ -349,6 +349,14 @@ namespace WingingIt.Tests
 
                 _match.EndMatch(); // already over: no second payout
                 Assert.AreEqual(103, profile.Coins);
+
+                // the scoreboard's rewarded ad pays the match's coins once more
+                var ads = new FakeAdBackend();
+                Assert.IsTrue(_match.CoinDouble.Offered(ads));
+                Assert.IsTrue(_match.CoinDouble.Watch(profile, ads));
+                Assert.AreEqual(206, profile.Coins);
+                Assert.AreEqual(206, _match.CoinDouble.Total);
+                Assert.IsFalse(_match.CoinDouble.Watch(profile, ads));
             }
             finally
             {

@@ -23,7 +23,7 @@ Last updated: 2026-11-18
 | Finish a match | Base amount (TBD) | Always paid, so losing still progresses |
 | Match score | Scales with personal score | Kills, assists, objectives, heals |
 | Win bonus | TBD | |
-| Rewarded ad | TBD (e.g. double the match payout) | Optional, mobile |
+| Rewarded ad | The match payout again (match + score + win; level-up coins aren't doubled), once per match | Optional, mobile; a button on the scoreboard. Provisional 2026-11-26, no daily cap yet |
 | Free gift timer | 75 every 4 hours | Crossy Road-style; decided 2026-11-17, claimed on the PRIZES screen. Doesn't stack; the later claim wins across devices |
 | Coin purchase | Store packs | Real money |
 
