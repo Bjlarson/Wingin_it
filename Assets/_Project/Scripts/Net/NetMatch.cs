@@ -87,6 +87,14 @@ namespace WingingIt.Net
         public XpAward? Xp { get; private set; }
         /// <summary>The skin this round unlocked for this peer's pilot (the first-flight reward); null for none.</summary>
         public SkinCatalog.Skin UnlockedSkin { get; private set; }
+        /// <summary>
+        /// The watch-an-ad double for the last round this peer's pilot was paid for (see <see cref="DoubleCoinsOffer"/>);
+        /// null before the first. It outlives the scoreboard: open through the next warmup, expired once that round's play
+        /// starts (an ad still playing then may finish and pay).
+        /// </summary>
+        public DoubleCoinsOffer CoinDouble { get; private set; }
+        /// <summary>When (<see cref="Time.realtimeSinceStartup"/>) <see cref="CoinDouble"/> was offered.</summary>
+        public float CoinDoubleAt { get; private set; }
 
         bool _serverPlayed; // server: this round reached play, so its end pays
         bool _sawPlay; // this round's play was seen here, so its end pays (joining at the scoreboard doesn't)
@@ -499,7 +507,12 @@ namespace WingingIt.Net
                 UnlockedSkin = null;
             }
             if (View.Phase == MatchPhase.Playing)
+            {
                 _sawPlay = true;
+                if (CoinDouble is { Current: DoubleCoinsOffer.State.Open })
+                    Debug.Log($"[Net] double coins offer over: +{CoinDouble.Bonus} not taken");
+                CoinDouble?.Expire(); // the warmup was the last chance
+            }
             Debug.Log($"[Net] match: {View.Summary()}");
             if (View.Phase == MatchPhase.Ended)
             {
@@ -520,6 +533,9 @@ namespace WingingIt.Net
             Payout = notice.Coins;
             Xp = LevelRates.Current.Grant(PlayerProfile.Current, notice.XpBase, notice.XpScore, notice.XpWin);
             UnlockedSkin = SkinCatalog.Current.GrantFirstFlight(PlayerProfile.Current);
+            CoinDouble?.Expire();
+            CoinDouble = new DoubleCoinsOffer(notice.Coins);
+            CoinDoubleAt = Time.realtimeSinceStartup;
             Debug.Log($"[Net] paid by the server: {Payout} {Xp}");
         }
 

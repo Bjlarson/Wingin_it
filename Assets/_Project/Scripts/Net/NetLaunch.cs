@@ -84,6 +84,12 @@ namespace WingingIt.Net
             public bool ShotOther;
             /// <summary>Joined from the main menu (quick-join): a player's match, not a test run.</summary>
             public bool FromMenu;
+            /// <summary>
+            /// <c>-watchAd [s]</c>: this many seconds after the server pays a round (default 2), press its WATCH AD
+            /// double; -1: never. In a development build it puts in the Editor's fake ad network where the build has none,
+            /// so a test client can (a release build gets no free doubles from it).
+            /// </summary>
+            public float WatchAd;
             /// <summary>A game mode to quick-join at once from the main menu, as FIND MATCH does (scripted tests).</summary>
             public string QuickJoin;
         }
@@ -146,7 +152,7 @@ namespace WingingIt.Net
 
         public static Options Parse(string[] args)
         {
-            var o = new Options { Address = DefaultAddress, ScreenshotAt = 20f, ClassIndex = -1, TeamSize = -1, Warmup = -1f };
+            var o = new Options { Address = DefaultAddress, ScreenshotAt = 20f, ClassIndex = -1, TeamSize = -1, Warmup = -1f, WatchAd = -1f };
             for (int i = 0; i < args.Length; i++)
             {
                 string next = i + 1 < args.Length && !args[i + 1].StartsWith("-") ? args[i + 1] : null;
@@ -194,6 +200,7 @@ namespace WingingIt.Net
                     case "-screenshot": o.Screenshot = next; break;
                     case "-screenshotat": o.ScreenshotAt = ParseFloat(next); break;
                     case "-shotother": o.ShotOther = true; break;
+                    case "-watchad": o.WatchAd = next != null ? Math.Max(0f, ParseFloat(next)) : 2f; break;
                 }
             }
             return o;

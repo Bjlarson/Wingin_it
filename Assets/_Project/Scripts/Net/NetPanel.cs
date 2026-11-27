@@ -5,6 +5,7 @@ using UnityEngine;
 using WingingIt.Flight;
 using WingingIt.Maps;
 using WingingIt.Match;
+using WingingIt.Profile;
 
 namespace WingingIt.Net
 {
@@ -36,6 +37,8 @@ namespace WingingIt.Net
             _map = MapInfo.All.Count > 0 ? MapInfo.All[0].Scene : "Map_IslandV2";
             _nextLog = logInterval;
             _showStats = !NetLaunch.Current.FromMenu; // a player's match: F3 shows them
+            if (NetLaunch.Current.WatchAd >= 0f && Debug.isDebugBuild && RewardedAds.Backend == null)
+                RewardedAds.Backend = new FakeAdBackend(); // a test client's ads where the build has none; never a release build's free coins
         }
 
         /// <summary>
@@ -129,6 +132,13 @@ namespace WingingIt.Net
                 if (session.Mode != NetLaunch.Mode.None)
                     LogStats();
             }
+            var offer = session.Match != null ? session.Match.CoinDouble : null;
+            if (launch.WatchAd >= 0f && offer != null && offer.LastResult == null && t >= session.Match.CoinDoubleAt + launch.WatchAd
+                && offer.CanWatch(RewardedAds.Backend))
+            {
+                Debug.Log($"[Net] watchAd: pressing {offer.ButtonLabel(RewardedAds.Backend)} ({session.Match.View.Phase})");
+                offer.Watch(PlayerProfile.Current, RewardedAds.Backend);
+            }
             var keyboard = UnityEngine.InputSystem.Keyboard.current;
             if (keyboard != null && keyboard.f3Key.wasPressedThisFrame)
                 _showStats = !_showStats;
@@ -156,7 +166,29 @@ namespace WingingIt.Net
             if (_showStats)
                 GUI.Box(new Rect(10, 10, 420, 300), StatsText().Replace(" | ", "\n"));
             if (session.Match != null && session.Match.View.HasState)
-                GUI.Box(new Rect(width - 380, 10, 370, session.Match.View.Phase == MatchPhase.Ended ? 420 : 230), MatchText());
+            {
+                float boxH = session.Match.View.Phase == MatchPhase.Ended ? 420 : 230;
+                GUI.Box(new Rect(width - 380, 10, 370, boxH), MatchText());
+                DrawCoinDouble(new Rect(width - 380, 20 + boxH, 370, 70));
+            }
+        }
+
+        /// <summary>
+        /// The round's WATCH AD double under the match box, from the scoreboard through the next warmup, while this
+        /// platform has an ad network (<see cref="RewardedAds.Backend"/>) and the coins aren't doubled yet.
+        /// </summary>
+        void DrawCoinDouble(Rect rect)
+        {
+            var offer = session.Match.CoinDouble;
+            var ads = RewardedAds.Backend;
+            if (offer == null || !offer.Offered(ads))
+                return;
+            var style = new GUIStyle(GUI.skin.button) { fontSize = 24 };
+            bool wasEnabled = GUI.enabled;
+            GUI.enabled = offer.CanWatch(ads);
+            if (GUI.Button(rect, offer.ButtonLabel(ads), style))
+                offer.Watch(PlayerProfile.Current, ads);
+            GUI.enabled = wasEnabled;
         }
 
         /// <summary>
@@ -209,6 +241,8 @@ namespace WingingIt.Net
                 text.Append(match.ScoreboardText("\n"));
                 if (match.Payout is { } payout)
                     text.Append('\n').Append(payout.Breakdown);
+                if (match.CoinDouble is { Current: DoubleCoinsOffer.State.Doubled } doubled)
+                    text.Append("\nAD DOUBLED · +").Append(doubled.Bonus.ToString("#,0")).Append(" COINS");
                 if (match.Xp is { } xp)
                     text.Append('\n').Append(xp.Breakdown);
                 return text.ToString();

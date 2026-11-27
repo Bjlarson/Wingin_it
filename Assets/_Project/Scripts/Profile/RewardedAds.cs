@@ -71,16 +71,19 @@ namespace WingingIt.Profile
     /// <summary>
     /// The scoreboard's WATCH AD · DOUBLE offer for one match payout (decided provisionally 2026-11-26): a rewarded ad
     /// pays the match's coins (match + score + win) once more. Level-up coins aren't doubled. One double per payout; a
-    /// skipped or failed ad leaves the offer open. Pure apart from the backend it's given, so it's EditMode-testable.
+    /// skipped or failed ad leaves the offer open. Online, the offer lasts past the scoreboard into the next warmup and
+    /// <see cref="Expire"/>s when that round's play starts. Pure apart from the backend it's given, so it's
+    /// EditMode-testable.
     /// </summary>
     public sealed class DoubleCoinsOffer
     {
-        public enum State { Open, Showing, Doubled }
+        public enum State { Open, Showing, Doubled, Expired }
 
         public readonly CoinPayout Payout;
         public State Current { get; private set; } = State.Open;
         /// <summary>How the last ad ended, or null before the first.</summary>
         public AdResult? LastResult { get; private set; }
+        bool _expireAfterAd;
 
         public DoubleCoinsOffer(CoinPayout payout) => Payout = payout;
 
@@ -91,7 +94,8 @@ namespace WingingIt.Profile
         public int Total => Current == State.Doubled ? (int)Math.Min((long)Payout.Total + Bonus, int.MaxValue) : Payout.Total;
 
         /// <summary>The button should show: there's something to double, an ad network here, and it's not paid yet.</summary>
-        public bool Offered(IAdBackend backend) => backend != null && Bonus > 0 && Current != State.Doubled;
+        public bool Offered(IAdBackend backend) =>
+            backend != null && Bonus > 0 && Current is State.Open or State.Showing;
 
         /// <summary>The button can be pressed now: offered, an ad is loaded, and none is playing.</summary>
         public bool CanWatch(IAdBackend backend) => Offered(backend) && Current == State.Open && backend.Ready;
@@ -120,11 +124,35 @@ namespace WingingIt.Profile
                 }
                 else
                 {
-                    Current = State.Open;
+                    Current = _expireAfterAd ? State.Expired : State.Open;
                     Debug.Log($"[Ads] double coins: ad {result}, nothing paid");
                 }
             });
             return true;
+        }
+
+        /// <summary>
+        /// The time to take the offer is over (online: the next round's play started). An open offer goes; an ad still
+        /// playing is let finish, and pays if it's watched to the end, since the player sat through it.
+        /// </summary>
+        public void Expire()
+        {
+            if (Current == State.Open)
+                Current = State.Expired;
+            else if (Current == State.Showing)
+                _expireAfterAd = true;
+        }
+
+        /// <summary>The button's text: WATCH AD · +N, TRY AGAIN · +N after a skipped or failed ad, LOADING AD while none is ready, AD PLAYING while one is on.</summary>
+        public string ButtonLabel(IAdBackend backend)
+        {
+            if (Current == State.Showing)
+                return "AD PLAYING";
+            if (!CanWatch(backend))
+                return "LOADING AD";
+            return LastResult is AdResult.Failed or AdResult.Skipped
+                ? $"TRY AGAIN · +{Bonus:#,0}"
+                : $"WATCH AD · +{Bonus:#,0}";
         }
     }
 

@@ -18,6 +18,16 @@ namespace WingingIt.Editor
             Build(BuildTarget.StandaloneWindows64, Path.Combine(outputDir, ProductName + ".exe"));
         }
 
+        /// <summary>
+        /// A Windows development build in Builds/WindowsDev/, for tests that need what release builds leave out (the fake
+        /// ad network behind <c>-watchAd</c>).
+        /// </summary>
+        public static void BuildWindowsDevelopment()
+        {
+            string outputDir = Path.Combine(OutputRoot(), "WindowsDev");
+            Build(BuildTarget.StandaloneWindows64, Path.Combine(outputDir, ProductName + ".exe"), development: true);
+        }
+
         public static void BuildAndroid()
         {
             string outputDir = Path.Combine(OutputRoot(), "Android");
@@ -42,7 +52,7 @@ namespace WingingIt.Editor
             if (android) BuildWindows(); else BuildAndroid();
         }
 
-        static void Build(BuildTarget target, string locationPathName, bool server = false)
+        static void Build(BuildTarget target, string locationPathName, bool server = false, bool development = false)
         {
             // URP picks the shader variants to keep from the quality levels of the Editor's active platform, not the
             // build's: an Android build made from a Windows-set Editor strips every Lit/Unlit/Terrain variant the
@@ -69,12 +79,12 @@ namespace WingingIt.Editor
                 locationPathName = locationPathName,
                 target = target,
                 subtarget = server ? (int)StandaloneBuildSubtarget.Server : (int)StandaloneBuildSubtarget.Player,
-                options = BuildOptions.None
+                options = development ? BuildOptions.Development : BuildOptions.None
             };
 
             BuildReport report = BuildPipeline.BuildPlayer(options);
             BuildSummary summary = report.summary;
-            Debug.Log($"[PlayerBuilder] {target}{(server ? " server" : "")}: {summary.result} in {summary.totalTime.TotalSeconds:F0}s, " +
+            Debug.Log($"[PlayerBuilder] {target}{(server ? " server" : "")}{(development ? " development" : "")}: {summary.result} in {summary.totalTime.TotalSeconds:F0}s, " +
                       $"{summary.totalErrors} errors -> {locationPathName} ({summary.totalSize / (1024 * 1024)} MB)");
         }
 
