@@ -14,18 +14,28 @@ MonoBehaviour:
   m_EditorClassIdentifier: WingingIt.Runtime::WingingIt.Profile.ExplosionCatalog
   explosions:
   - id: classic
-    displayName: Classic
+    displayName: Cartoon
     price: 0
     effect: 0
     swatch:
-    - {r: 1, g: 0.9137255, b: 0.627451, a: 1}
-    - {r: 1, g: 0.54901963, b: 0.11764706, a: 1}
-    - {r: 0.22745098, g: 0.22745098, b: 0.2509804, a: 1}
+    - {r: 1, g: 1, b: 1, a: 1}
+    - {r: 0.94509804, g: 0.96862745, b: 1, a: 1}
+    - {r: 1, g: 0.69803923, b: 0.11764706, a: 1}
+    - {r: 1, g: 0.36862746, b: 0.101960786, a: 1}
+    - {r: 0.18431373, g: 0.49019608, b: 0.9647059, a: 1}
   - id: team
     displayName: Team Colors
     price: 0
     effect: 24
     swatch: []
+  - id: fireball
+    displayName: Fireball
+    price: 0
+    effect: 27
+    swatch:
+    - {r: 1, g: 0.9137255, b: 0.627451, a: 1}
+    - {r: 1, g: 0.54901963, b: 0.11764706, a: 1}
+    - {r: 0.22745098, g: 0.22745098, b: 0.2509804, a: 1}
   - id: poof
     displayName: Poof
     price: 400
@@ -35,6 +45,33 @@ MonoBehaviour:
     - {r: 1, g: 0.78431374, b: 0.9019608, a: 1}
     - {r: 0.7647059, g: 0.88235295, b: 1, a: 1}
     - {r: 1, g: 0.9607843, b: 0.7254902, a: 1}
+  - id: feathers
+    displayName: Pillow Fight
+    price: 500
+    effect: 30
+    swatch:
+    - {r: 1, g: 1, b: 1, a: 1}
+    - {r: 0.95686275, g: 0.9490196, b: 0.9254902, a: 1}
+    - {r: 0.18431373, g: 0.49019608, b: 0.9647059, a: 1}
+    - {r: 0.7647059, g: 0.88235295, b: 1, a: 1}
+  - id: kapow
+    displayName: Kapow
+    price: 700
+    effect: 28
+    swatch:
+    - {r: 1, g: 0.7882353, b: 0.22745098, a: 1}
+    - {r: 0.9490196, g: 0.27450982, b: 0.23529412, a: 1}
+    - {r: 1, g: 1, b: 1, a: 1}
+    - {r: 1, g: 0.54901963, b: 0.11764706, a: 1}
+  - id: zap
+    displayName: Zap
+    price: 800
+    effect: 29
+    swatch:
+    - {r: 0.18431373, g: 0.49019608, b: 0.9647059, a: 1}
+    - {r: 0.56078434, g: 0.8901961, b: 1, a: 1}
+    - {r: 1, g: 0.7882353, b: 0.22745098, a: 1}
+    - {r: 1, g: 1, b: 1, a: 1}
   - id: confetti
     displayName: Confetti
     price: 600

@@ -67,6 +67,8 @@ namespace WingingIt.CameraSystem
         float _deathBlend; // 0 = chase framing, 1 = fully pulled back
         float _aimScale = 1f, _lookScale = 1f, _fovOffset;
         bool _speedFov = true;
+        bool _speedLinesOn = true;
+        SpeedLines _speedLines;
         bool _lockToPlane;
 
         PlaneController _own; // the player's plane while spectating someone else
@@ -103,6 +105,7 @@ namespace WingingIt.CameraSystem
             GameSettings.Current.Changed -= ReadSettings;
             if (target != null)
                 target.Respawned -= OnRespawned;
+            _speedLines?.Stop();
         }
 
         void ReadSettings()
@@ -112,6 +115,7 @@ namespace WingingIt.CameraSystem
             _lookScale = s.freeLookSensitivity;
             _fovOffset = s.fieldOfView - baseFov; // the speed and boost widening keep their offsets
             _speedFov = s.speedFov;
+            _speedLinesOn = s.speedLines;
             _lockToPlane = s.cameraLockedToPlane;
         }
 
@@ -290,7 +294,20 @@ namespace WingingIt.CameraSystem
                 transform.SetPositionAndRotation(camPos, camRotation);
 
             UpdateFov(dt);
+            UpdateSpeedLines(dt);
         }
+
+        /// <summary>Speed lines while the followed plane boosts or dives past top speed (not during the opening flyover).</summary>
+        void UpdateSpeedLines(float dt)
+        {
+            _speedLines ??= new SpeedLines(transform);
+            float want = PlayingIntro || !target.IsAlive ? 0f
+                : SpeedLines.TargetStrength(target.NormalizedSpeed, target.IsBoosting, !target.IsGrounded, _speedLinesOn);
+            _speedLines.Update(want, dt);
+        }
+
+        /// <summary>How strong the speed lines are now, 0..1 (for tests).</summary>
+        public float SpeedLineStrength => _speedLines?.Strength ?? 0f;
 
         void UpdateFov(float dt)
         {

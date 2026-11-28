@@ -19,7 +19,10 @@ namespace WingingIt.Profile
 
         /// <summary>The effects a blast may play: the usual shoot-down or one of the cosmetic blasts (never a hit or a loop).</summary>
         public static readonly VfxKind[] Effects =
-            { VfxKind.ExplosionPlane, VfxKind.BlastConfetti, VfxKind.BlastPoof, VfxKind.BlastFireworks, VfxKind.BlastTeam };
+        {
+            VfxKind.ExplosionPlane, VfxKind.BlastConfetti, VfxKind.BlastPoof, VfxKind.BlastFireworks, VfxKind.BlastTeam,
+            VfxKind.BlastFireball, VfxKind.BlastKapow, VfxKind.BlastZap, VfxKind.BlastFeathers,
+        };
 
         [Serializable]
         public class Explosion
@@ -34,10 +37,10 @@ namespace WingingIt.Profile
             [Tooltip("The shop tile's burst of colour (a team blast shows the team colours instead).")]
             public Color[] swatch = Array.Empty<Color>();
 
-            /// <summary>Its fireball and shock ring are painted in the plane's team colour.</summary>
+            /// <summary>Its clouds and shock ring are painted in the plane's team colour.</summary>
             public bool TeamTinted => effect == VfxKind.BlastTeam;
 
-            /// <summary>The usual explosion, every plane's out of the box.</summary>
+            /// <summary>The usual explosion (the cartoon cloud burst), every plane's out of the box.</summary>
             public bool IsDefault => id == PlayerProfile.DefaultExplosionId;
         }
 
@@ -102,7 +105,7 @@ namespace WingingIt.Profile
 
         /// <summary>The out-of-the-box blast: the usual shoot-down explosion.</summary>
         public Explosion Default => Find(PlayerProfile.DefaultExplosionId)
-            ?? (_fallbackDefault ??= new Explosion { id = PlayerProfile.DefaultExplosionId, displayName = "Classic", price = 0 });
+            ?? (_fallbackDefault ??= new Explosion { id = PlayerProfile.DefaultExplosionId, displayName = "Cartoon", price = 0 });
 
         /// <summary>The blast with this id, or null if there's none (the first wins if an id is repeated).</summary>
         public Explosion Find(string id)
@@ -151,7 +154,7 @@ namespace WingingIt.Profile
                 if (Array.IndexOf(Effects, e.effect) < 0)
                     problems.Add($"Blast '{e.id}' plays {e.effect}, which isn't a shoot-down blast");
                 if (e.IsDefault && (e.price != 0 || e.effect != VfxKind.ExplosionPlane))
-                    problems.Add("The classic blast must be free and play the usual explosion");
+                    problems.Add("The default blast must be free and play the usual explosion");
             }
             return problems;
         }

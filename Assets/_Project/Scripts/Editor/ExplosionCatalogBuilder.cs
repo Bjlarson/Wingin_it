@@ -18,13 +18,18 @@ namespace WingingIt.Editor
 
         /// <summary>
         /// The launch set in shop order, prices provisional (decided 2026-11-05, on the skins' and trails' scale: the
-        /// cheapest in ~4 matches, Fireworks, the showpiece, in ~12).
+        /// cheapest in ~4 matches, Fireworks, the showpiece, in ~12). Since 2026-11-26 the default ("classic", id kept
+        /// for saved profiles) is the cartoon cloud burst, and the old fiery one is a free pick, "Fireball".
         /// </summary>
         static IEnumerable<ExplosionCatalog.Explosion> LaunchSet()
         {
-            yield return Make(PlayerProfile.DefaultExplosionId, "Classic", 0, VfxKind.ExplosionPlane, "FFE9A0", "FF8C1E", "3A3A40");
+            yield return Make(PlayerProfile.DefaultExplosionId, "Cartoon", 0, VfxKind.ExplosionPlane, "FFFFFF", "F1F7FF", "FFB21E", "FF5E1A", "2F7DF6");
             yield return Make("team", "Team Colors", 0, VfxKind.BlastTeam);
+            yield return Make("fireball", "Fireball", 0, VfxKind.BlastFireball, "FFE9A0", "FF8C1E", "3A3A40");
             yield return Make("poof", "Poof", 400, VfxKind.BlastPoof, "FFFFFF", "FFC8E6", "C3E1FF", "FFF5B9");
+            yield return Make("feathers", "Pillow Fight", 500, VfxKind.BlastFeathers, "FFFFFF", "F4F2EC", "2F7DF6", "C3E1FF");
+            yield return Make("kapow", "Kapow", 700, VfxKind.BlastKapow, "FFC93A", "F2463C", "FFFFFF", "FF8C1E");
+            yield return Make("zap", "Zap", 800, VfxKind.BlastZap, "2F7DF6", "8FE3FF", "FFC93A", "FFFFFF");
             yield return Make("confetti", "Confetti", 600, VfxKind.BlastConfetti, "FF3C5A", "FFE632", "46DC50", "32C8FF", "A050FF", "FF5AC8");
             yield return Make("fireworks", "Fireworks", 1200, VfxKind.BlastFireworks, "FF3C5A", "FFE632", "32C8FF", "A050FF", "FF5AC8", "46DC50");
         }

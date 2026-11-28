@@ -331,6 +331,7 @@ namespace WingingIt.UI
                     rows.Add(Slider("FIELD OF VIEW", () => D.fieldOfView, v => S.Set(s => s.fieldOfView = v),
                         GameSettings.MinFov, GameSettings.MaxFov, 1f, v => $"{v:0}°"));
                     rows.Add(Toggle("SPEED FOV EFFECT", () => D.speedFov, v => S.Set(s => s.speedFov = v)));
+                    rows.Add(Toggle("SPEED LINES", () => D.speedLines, v => S.Set(s => s.speedLines = v)));
                     rows.Add(Toggle("HDR", () => D.hdr, v => S.Set(s => s.hdr = v)));
                     rows.Add(Toggle("SHOW FRAME RATE", () => D.showFps, v => S.Set(s => s.showFps = v)));
                     break;

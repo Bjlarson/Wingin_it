@@ -103,8 +103,11 @@ namespace WingingIt.Tests
             CollectionAssert.IsEmpty(shipped.Validate());
             Assert.GreaterOrEqual(shipped.Explosions.Count, 5);
             Assert.IsTrue(shipped.Explosions.Any(e => e.TeamTinted && e.price == 0), "a free team-colour blast");
-            foreach (var kind in new[] { VfxKind.BlastConfetti, VfxKind.BlastPoof, VfxKind.BlastFireworks })
+            foreach (var kind in new[] { VfxKind.BlastConfetti, VfxKind.BlastPoof, VfxKind.BlastFireworks, VfxKind.BlastKapow,
+                         VfxKind.BlastZap, VfxKind.BlastFeathers })
                 Assert.IsTrue(shipped.Explosions.Any(e => e.effect == kind && e.price > 0), $"{kind} is on sale");
+            Assert.IsTrue(shipped.Explosions.Any(e => e.effect == VfxKind.BlastFireball && e.price == 0),
+                "the old fiery blast is a free pick now the default is the cartoon cloud");
         }
 
         [Test]

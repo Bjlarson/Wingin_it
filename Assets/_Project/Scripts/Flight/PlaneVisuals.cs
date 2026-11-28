@@ -132,6 +132,7 @@ namespace WingingIt.Flight
         Color _teamColor;
         bool _teamTinted;
         PlaneTrail _trail;
+        PlaneVapour _vapour;
         string _explosionId = PlayerProfile.DefaultExplosionId;
         string _previewExplosion, _previewedExplosion;
         float _nextPreviewBlast;
@@ -156,6 +157,7 @@ namespace WingingIt.Flight
             plane.Respawned += OnRespawned;
             plane.TouchedDown += OnTouchedDown;
             _trail ??= new PlaneTrail(plane.transform);
+            _vapour ??= new PlaneVapour(plane.transform);
             GameSettings.Current.Changed += OnSettingsChanged;
             ApplyClassLook();
         }
@@ -304,7 +306,9 @@ namespace WingingIt.Flight
                 effect = unscaled ? Vfx.PlayUnscaled(VfxKind.ExplosionPlane, point, scale) : Vfx.Play(VfxKind.ExplosionPlane, point, scale);
             else if (effect != null && blast.TeamTinted)
             {
-                effect.SetColor("Fireball", TeamColor, 0.8f);
+                var pale = Color.Lerp(TeamColor, Color.white, 0.3f); // a cartoon cloud in the team colour, still light
+                effect.SetColor("Cloud", pale, 0.8f);
+                effect.SetColor("Puffs", pale, 0.85f);
                 effect.SetColor("Ring", TeamColor, 1f);
             }
             return effect;
@@ -384,7 +388,50 @@ namespace WingingIt.Flight
             UpdateGear();
             UpdateTeamColor();
             UpdateTrail();
+            UpdateVapour();
             UpdatePreviewBlast();
+        }
+
+        /// <summary>Wingtip vapour in a hard pull or a barrel roll, and wisps where the plane punches through a cloud.</summary>
+        void UpdateVapour()
+        {
+            if (_vapour == null || !plane.IsAlive)
+                return;
+            bool airborne = !plane.IsGrounded;
+            float g = PlaneVapour.PullG(plane.AngularRates.x, plane.Speed);
+            _vapour.Update(airborne, g, plane.IsBarrelRolling, WingOn(PlanePartType.WingLeft), WingOn(PlanePartType.WingRight),
+                plane.Speed, plane.Velocity);
+        }
+
+        bool WingOn(PlanePartType wing)
+        {
+            var part = _health != null ? _health.GetPart(wing) : null;
+            return part == null || !part.IsDetached;
+        }
+
+        /// <summary>Whether wingtip vapour streams from the wing on <paramref name="side"/> (0 left, 1 right) now.</summary>
+        public bool VapourEmitting(int side) => _vapour != null && _vapour.IsEmitting(side);
+
+        /// <summary>
+        /// The vapour leaves from each wing hitbox's outer end, a little behind its middle (the hitboxes sit on the flown
+        /// class's wings once <see cref="Place"/> has moved them there).
+        /// </summary>
+        void PlaceVapour()
+        {
+            if (_vapour == null)
+                return;
+            var tips = new Vector3[2];
+            for (int i = 0; i < 2; i++)
+            {
+                float sign = i == 0 ? -1f : 1f;
+                tips[i] = new Vector3(sign * 4.6f, 0f, 0f) * ClassScale; // the placeholder wing's tip
+                var hitbox = wingHitboxes != null && i < wingHitboxes.Length ? wingHitboxes[i] : null;
+                var box = hitbox != null ? hitbox.GetComponentInChildren<BoxCollider>(true) : null;
+                if (box != null)
+                    tips[i] = plane.transform.InverseTransformPoint(box.transform.TransformPoint(
+                        box.center + new Vector3(sign * box.size.x * 0.5f, 0f, -box.size.z * 0.25f)));
+            }
+            _vapour.Place(tips[0], tips[1], ClassScale);
         }
 
         /// <summary>The cosmetic trail streams only while <see cref="PlaneTrail.ShouldEmit"/>: damage smoke always wins.</summary>
@@ -533,6 +580,7 @@ namespace WingingIt.Flight
             Place(wingHitboxes, ref _hitboxDefaults, hitboxPositions);
             ApplySkin();
             PlaceTrail();
+            PlaceVapour();
         }
 
         /// <summary>
@@ -717,6 +765,7 @@ namespace WingingIt.Flight
                 if (r != null)
                     r.SetPropertyBlock(_block);
             ApplyClassModel();
+            PlaceVapour(); // also without class models (ApplyClassModel places it when it has them)
         }
 
         void OnPartDestroyed(PlaneHealth _, PartDamageInfo info)
@@ -782,6 +831,7 @@ namespace WingingIt.Flight
 
             UpdateDamageSmoke(); // the plane is down: stop the damage smoke now, so it drifts off instead of hiding
             _trail?.Detach(); // likewise the trail, before the plane's renderers are hidden
+            _vapour?.Detach();
             foreach (var r in GetComponentsInChildren<Renderer>())
             {
                 if (!r.enabled || r is ParticleSystemRenderer) // effects finish on their own
@@ -808,6 +858,7 @@ namespace WingingIt.Flight
             _hidden.Clear();
             ApplyClassModel(); // the class may have changed while the plane was down
             _trail?.Clear();
+            _vapour?.Clear();
             if (Time.timeScale == 0f)
                 return; // the menu or scoreboard has time stopped: the sparkles would hang frozen in the air
             Vfx.Attach(VfxKind.RespawnShimmer, plane.transform, Vector3.zero, ClassScale);

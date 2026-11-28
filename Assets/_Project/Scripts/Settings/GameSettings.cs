@@ -93,6 +93,8 @@ namespace WingingIt.Settings
         public RenderDistance renderDistance = RenderDistance.High;
         public float fieldOfView = 60f;
         public bool speedFov = true;
+        /// <summary>White streaks past the edges of the view while boosting or diving past top speed (Camera/SpeedLines).</summary>
+        public bool speedLines = true;
         /// <summary>High dynamic range rendering. Off by default on phones, where it costs bandwidth for little gain.</summary>
         public bool hdr = true;
         /// <summary>A small frame rate / frame time readout in the top left corner.</summary>
@@ -317,6 +319,7 @@ namespace WingingIt.Settings
                         s.renderDistance = d.renderDistance;
                         s.fieldOfView = d.fieldOfView;
                         s.speedFov = d.speedFov;
+                        s.speedLines = d.speedLines;
                         s.hdr = d.hdr;
                         s.showFps = d.showFps;
                         break;
