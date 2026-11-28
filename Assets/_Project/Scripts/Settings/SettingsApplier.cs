@@ -89,7 +89,7 @@ namespace WingingIt.Settings
         public static void ApplyCombatTest(float health, bool bigHitboxes)
         {
             bool dev = Debug.isDebugBuild;
-            float scale = dev ? Mathf.Clamp(health, GameSettings.MinCombatHealth, 1f) : 1f;
+            float scale = dev ? Mathf.Clamp(health, GameSettings.MinCombatHealth, GameSettings.MaxCombatHealth) : 1f;
             float pad = dev && bigHitboxes ? CombatTuning.BigHitboxPad : 0f;
             if (scale != CombatTuning.HealthScale || pad != CombatTuning.HitboxPad)
                 CombatTuning.ResetStats(); // a new variant starts its own time-to-kill average
@@ -165,6 +165,9 @@ namespace WingingIt.Settings
             sun.GetUniversalAdditionalLightData().softShadowQuality = (SoftShadowQuality)profile.SoftQuality;
         }
 
+        /// <summary>The LOD bias, for the tree billboards to fade out short of their LOD cut-off (TreeBillboard.shader).</summary>
+        static readonly int TreeLodBiasId = Shader.PropertyToID("_TreeLodBias");
+
         /// <summary>Trees and Render Distance: every terrain's trees and grass, and the LOD bias.</summary>
         void ApplyScenery()
         {
@@ -176,6 +179,7 @@ namespace WingingIt.Settings
                 _baseLodBias = QualitySettings.lodBias;
             }
             QualitySettings.lodBias = _baseLodBias * RenderDistanceProfile.For(s.renderDistance).LodBias;
+            Shader.SetGlobalFloat(TreeLodBiasId, QualitySettings.lodBias);
             TerrainScenery.ApplyAll(s.trees, s.renderDistance);
         }
 
@@ -187,6 +191,7 @@ namespace WingingIt.Settings
         {
             if (_biasLevel == QualitySettings.GetQualityLevel())
                 QualitySettings.lodBias = _baseLodBias;
+            Shader.SetGlobalFloat(TreeLodBiasId, QualitySettings.lodBias);
             _biasLevel = -1;
         }
 

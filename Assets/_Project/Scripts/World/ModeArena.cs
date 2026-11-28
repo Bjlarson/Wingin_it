@@ -99,6 +99,7 @@ namespace WingingIt.World
         public bool AirStart => airStart;
         public float StartRingRadius => startRingRadius;
         public float StartAltitude => startAltitude;
+        public int StartSlots => startSlots;
         public IReadOnlyList<Vector3> FightAreas => fightAreas;
         /// <summary>Its play area and airfields are in force (between <see cref="Apply"/> and <see cref="Restore"/>).</summary>
         public bool IsApplied { get; private set; }

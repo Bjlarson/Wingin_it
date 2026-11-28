@@ -18,7 +18,7 @@ The screens outside the cockpit: the main menu, class select, the in-match menu,
 ## Non-Goals
 
 - Accounts, garage / locker, prize machine, shop, coin breakdown: Phase 9–10. This doc only reserves their place in the main menu.
-- Matchmaking UI: Phase 7. Reserved as the FINDING MATCH… state on the game mode card.
+- Matchmaking UI beyond quick-join (parties, a server browser). Quick-join is built (2026-10-30): the FINDING MATCH… state on the game mode card, see [Game Mode Select](#game-mode-select).
 - Tutorial / onboarding: Phase 12 has its own doc.
 - Key rebinding UI (see [Open Questions](#open-questions)).
 
@@ -62,7 +62,7 @@ Back is always Esc / gamepad B / the panel's back arrow, and it never skips a le
 
 Title "WINGING IT" above the panel; the build version in the bottom corner. No splash screens beyond the Unity one.
 
-Everything else stays out of the way: a small **gear** icon bottom right opens Settings, and on PC a small **QUIT** text sits beside it (mobile has no quit). **HANGAR** (cosmetics, prize machine) joins this menu in Phase 9, when the garage screen exists; that's a later change, nothing here depends on it.
+Everything else stays out of the way: a small **gear** icon bottom right opens Settings, and on PC a small **QUIT** text sits beside it (mobile has no quit). **HANGAR** (cosmetics, prize machine) joined this menu in Phase 9 (built 2026-11-05) as the second row, between PLAY and PILOT, in place of the Phase 9a SHOP row: see [Hangar](#hangar-decided-2026-11-05).
 
 ## Game Mode Select
 
@@ -72,7 +72,7 @@ Each card shows: the mode's name and one-line pitch, a simple picture (a top-dow
 
 A mode is a data entry (`GameModeInfo`: name, pitch, players, length, settings, the scene and `MatchManager` setup to start). Adding one means adding an entry and its card art, not changing the menu.
 
-Online (Phase 7) this same screen is where the player picks what to queue for, and the bot difficulty row becomes the backfill setting or goes away.
+**Online (built 2026-10-30):** an **OFFLINE / ONLINE** toggle sits under the title (Q / E, LB / RB, or a click; remembered). Online, the card's PLAY reads **FIND MATCH** and skips map and class select: the server has the map, and the plane is the last class picked. The card then shows **FINDING MATCH… 12 S** (or STARTING SERVER… once a match is made) over a **CANCEL** button (Enter, Esc / B, or a tap); if nothing turns up in 60 s it says NO SERVER FOUND with **TRY AGAIN**. The TIME and BOTS rows are replaced by "BOTS: FILL EMPTY PLACES": the server sets the length and fills empty places with bots. In the match, Esc / Start / ☰ opens RESUME / LEAVE MATCH, and a lost connection shows why with BACK TO MENU. See [multiplayer](../08-Technical/multiplayer.md).
 
 ## Map Select
 
@@ -87,6 +87,16 @@ The existing four cards (stats, loadout, ability, ON YOUR TEAM n), restyled to t
 - Esc / B goes back to the map screen.
 
 The respawn and home-airfield pickers stay as built ([aircraft-classes](../02-Mechanics/aircraft-classes.md#class-selection)). Added 2026-10-20: while dead with more than one field to spawn at (Airfield Domination), a SPAWN AT row of field buttons (HOME first, then held fields) sits under the class cards; click one or press TAB / Shift+TAB.
+
+## Hangar (decided 2026-11-05)
+
+The garage / locker screen. **HANGAR** on the main menu replaces the Phase 9a SHOP row and opens one glass panel (`UI/HangarPanel`) in two sections, picked in its header (LOADOUT · SHOP, the open one bright); the prize machine joins as a third section.
+
+- **LOADOUT** (where it opens) is the garage: a tab per cosmetic slot (SKIN, NOSE ART, TRAIL, BLAST), each naming what's worn there with an owned / listed count ("SKIN 5/13 · TIGER"), and a grid of **only the things the player owns** in that slot, in shop order with the out-of-the-box choice first (`Profile/Locker`). One press equips. The grid ends in a **SHOP** tile ("8 MORE", or ALL OWNED) that opens the shop on the same tab, on the first thing still to buy.
+- **SHOP** is the Phase 9a buy grid: every skin, emblem, trail or blast with its price, arm-then-buy, owned ones still equip. Coin prices only: dollar prices appear only on COINS (decided 2026-11-18). **Pick, then confirm (2026-11-18):** pressing a priced item only picks it (gold outline, ✓ and its price in gold, the plane wears it); a gold **CONFIRM · BUY TIGER FOR 700 COINS** button under the grid buys and wears it, and reads PICK AN ITEM, THEN CONFIRM until one is picked. Pressing the picked tile again doesn't buy; picking another moves the pick; hovering keeps it. Keyboard: picking jumps to CONFIRM, Down from the bottom row reaches it. Owned items still equip on one press, free ones are still claimed on one.
+- **COINS** (2026-11-18, Phase 10): one row per coin pack (coins, +bonus %, the store's price). Pressing a pack only picks it (gold outline and ✓; the keyboard moves on to CONFIRM); the gold **CONFIRM · BUY 4,000 COINS FOR $9.99** row under the packs opens the store's checkout, and reads PICK A PACK, THEN CONFIRM until one is picked. No Restore Purchases row: packs are consumables. In a region without coin packs the prices read — and a note says shop items can still be bought outright. The header's section names shrink to fit beside the coin counter.
+- Both share the ‹ class › row (Q / E, LB / RB) and the hangar plane preview (skin, nose art, trail ribbon, blast). Keyboard / gamepad: ↑ from the top row of tiles reaches the slot tabs, ↑ again the sections; ← / → there switch them. Back leaves the hangar from either section.
+- A long grid (13 skins) shrinks its tiles to fit the screen instead of running off it.
 
 ## In-Match Menu
 
@@ -230,7 +240,7 @@ Everything above is in, with these differences and leftovers:
 - [x] Key rebinding: full interactive rebinding (2026-10-20), with swap on conflict, per-device reset, and saved in settings.
 - [x] Hangar interior: **decided (2026-10-17)** modify the existing airfield hangar (open front, floor, lights) rather than building a separate set.
 - [ ] With only Teams in the list, should the game mode screen be skipped until a second mode exists? (Proposed: keep it, so the flow doesn't change when modes are added.)
-- [ ] Does the team-color high-contrast pair conflict with the cosmetics' team color zone (Phase 9)?
+- [x] Does the team-color high-contrast pair conflict with the cosmetics' team color zone (Phase 9)? **Answered 2026-11-05:** the zone itself is fine (its own material), but the high-contrast orange looks like the gold and orange skins, so with High-contrast on, other pilots' skins are hidden by default (OTHER PILOTS' SKINS setting)
 
 ## References
 

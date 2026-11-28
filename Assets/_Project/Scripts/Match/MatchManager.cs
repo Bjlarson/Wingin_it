@@ -8,6 +8,7 @@ using WingingIt.Bots;
 using WingingIt.CameraSystem;
 using WingingIt.Flight;
 using WingingIt.Maps;
+using WingingIt.Profile;
 using WingingIt.Settings;
 using WingingIt.World;
 
@@ -62,6 +63,8 @@ namespace WingingIt.Match
         [Header("Rules")]
         [Tooltip("Real seconds of 3-2-1 before play. The rest of the rules come from the game mode (MatchMode).")]
         [SerializeField, Min(0f)] float countdownLength = 3f;
+        [Tooltip("Real seconds of camera flyover over the team in its takeoff file before the 3-2-1 (ground starts only).")]
+        [SerializeField, Min(0f)] float introLength = 4f;
         [SerializeField] string[] teamNames = { "West", "East" };
         [SerializeField] Color[] teamColors = { new(0.35f, 0.6f, 1f), new(1f, 0.38f, 0.32f) };
         [Tooltip("Seconds a pilot who's out watches its own (or the watched plane's) explosion before the camera moves to a survivor.")]
@@ -83,6 +86,8 @@ namespace WingingIt.Match
         List<Vector3> _levelFightAreas;
         BannerWorld _banners;
         DominationWorld _fields;
+        RadarWorld _radar;
+        SupplyWorld _supplies;
         Airfield _spawnChoice; // the player's pick on the respawn screen; null = the usual (nearest friendly field)
         bool _dismissed;
         PlaneRespawner _respawner;
@@ -94,15 +99,29 @@ namespace WingingIt.Match
         PlaneController _spectated;
         float _spectateHold;
         float _finishHold = -1f; // counting down on the winner before the scoreboard; -1 = not finishing
+        readonly List<PlaneController> _lineup = new(); // parked in the takeoff files for the opening takeoff, rolling at GO
 
         public event Action<MatchPhase> PhaseChanged;
+
+        /// <summary>The coins this match paid the player once it ended (see <see cref="CoinRates"/>); null before then.</summary>
+        public CoinPayout? Payout { get; private set; }
+        /// <summary>The scoreboard's watch-an-ad double for <see cref="Payout"/> (see <see cref="DoubleCoinsOffer"/>); null before the match pays.</summary>
+        public DoubleCoinsOffer CoinDouble { get; private set; }
+        /// <summary>The XP (and any level-up) this match gave the player once it ended (see <see cref="LevelRates"/>); null before then.</summary>
+        public XpAward? Xp { get; private set; }
+        /// <summary>The skin this match unlocked (the first-flight reward, <see cref="SkinCatalog.GrantFirstFlight"/>); null for none.</summary>
+        public SkinCatalog.Skin UnlockedSkin { get; private set; }
 
         /// <summary>The match is decided and a spectating player is watching the winner before the scoreboard.</summary>
         public bool Finishing => _finishHold >= 0f;
 
         public MatchPhase Phase => _clock.Phase;
-        /// <summary>Seconds left on the countdown (real time) or the match clock (game time).</summary>
+        /// <summary>Seconds left on the countdown (real time, the flyover included) or the match clock (game time).</summary>
         public float TimeLeft => _clock.TimeLeft;
+        /// <summary>The countdown's opening flyover, before the 3-2-1 (a ground start).</summary>
+        public bool InIntro => _clock.InIntro;
+        /// <summary>The planes parked in the takeoff files for the opening takeoff (empty for an air start).</summary>
+        public IReadOnlyList<PlaneController> Lineup => _lineup;
         public MatchScore Score => _score;
         /// <summary>The rules of the mode being played.</summary>
         public MatchMode Mode => _mode;
@@ -118,8 +137,12 @@ namespace WingingIt.Match
         public int PlayerTeam => player != null ? player.Team : 0;
         /// <summary>Capture the Banner's banners in the level; null in other modes and before the first frame of a Banner match.</summary>
         public BannerWorld Banners => _banners;
-        /// <summary>Airfield Domination's capture fields in the level; null in other modes and before the first frame of a Domination match.</summary>
+        /// <summary>The capture fields in the level (Airfield Domination's, Teams' middle field); null in other modes and before the first frame of play.</summary>
         public DominationWorld Fields => _fields;
+        /// <summary>The radar stations in the level (Teams'); null in other modes and before the first frame of play.</summary>
+        public RadarWorld Radar => _radar;
+        /// <summary>The supply drops (Teams'); null in other modes and before the first frame of play.</summary>
+        public SupplyWorld Supplies => _supplies;
         /// <summary>Teams in play: the level's (two), or one per pilot in a free-for-all mode.</summary>
         public int TeamCount => _mode != null && _mode.IsFreeForAll ? _mode.FreeForAllSize : roster != null ? roster.TeamCount : 2;
         public BotRoster Roster => roster;
@@ -242,6 +265,13 @@ namespace WingingIt.Match
         {
             get => _clock.CountdownLength;
             set => _clock.CountdownLength = Mathf.Max(0f, value);
+        }
+
+        /// <summary>Seconds of opening flyover before the 3-2-1 when the match starts on the ground (0: none).</summary>
+        public float IntroLength
+        {
+            get => introLength;
+            set => introLength = Mathf.Max(0f, value);
         }
 
         /// <summary>The bots' difficulty for the mode being played (Normal for a mode not on a card).</summary>
@@ -453,6 +483,23 @@ namespace WingingIt.Match
             InputSystem.onDeviceChange += OnDeviceChange;
             if (_respawner != null)
                 _respawner.Spawning += OnPlayerSpawning;
+            PlayerProfile.Current.Changed += ApplyEquippedSkin;
+            ApplyEquippedSkin();
+        }
+
+        /// <summary>The player's plane wears the profile's equipped skin, nose art, trail and blast, in the hangar and in the match.</summary>
+        void ApplyEquippedSkin()
+        {
+            if (player != null && player.TryGetComponent(out PlaneVisuals visuals))
+            {
+                visuals.IsOwnPlane = true;
+                visuals.SkinId = PlayerProfile.Current.EquippedSkin;
+                visuals.DecalId = PlayerProfile.Current.EquippedDecal;
+                visuals.TrailId = PlayerProfile.Current.EquippedTrail;
+                visuals.PreviewTrail = false;
+                visuals.ExplosionId = PlayerProfile.Current.EquippedExplosion;
+                visuals.PreviewExplosion = null;
+            }
         }
 
         void OnDisable()
@@ -466,6 +513,7 @@ namespace WingingIt.Match
             InputSystem.onDeviceChange -= OnDeviceChange;
             if (_respawner != null)
                 _respawner.Spawning -= OnPlayerSpawning;
+            PlayerProfile.Current.Changed -= ApplyEquippedSkin;
             DropArena();
             DropModeWorlds();
             StopSpectating();
@@ -479,7 +527,11 @@ namespace WingingIt.Match
                 return;
             float dt = _clock.Phase == MatchPhase.Countdown ? Time.unscaledDeltaTime : Time.deltaTime;
             if (_clock.Tick(dt))
+            {
+                if (_clock.Phase == MatchPhase.Playing)
+                    StartTakeoffRolls();
                 ApplyPhase();
+            }
             if (_clock.Phase != MatchPhase.Playing)
                 return;
             if (Finishing)
@@ -492,6 +544,8 @@ namespace WingingIt.Match
             _mode.Tick(_score, dt);
             TickBanners(dt);
             TickFields(dt);
+            TickRadar(dt);
+            TickSupplies(dt);
             if (_mode.Lives > 0)
                 RegisterPilots(); // a plane that joined late counts as still flying, so the last-plane check can't end it early
             if (_mode.EarlyWinner(_score) != null)
@@ -611,22 +665,47 @@ namespace WingingIt.Match
             _banners?.Tick(_score, dt);
         }
 
-        /// <summary>Airfield Domination: the capture fields, their defenses and the handover on capture (made on first use).</summary>
+        /// <summary>Capture fields (Airfield Domination's, Teams' middle field): their defenses and the handover on capture (made on first use).</summary>
         void TickFields(float dt)
         {
-            if (_mode is not DominationMode domination)
+            var domination = _mode.CaptureFields;
+            if (domination == null)
                 return;
             _fields ??= DominationWorld.Create(domination);
             _fields?.Tick(_score, dt);
         }
 
-        /// <summary>The level as built again: no banners out, every capture field neutral and dormant.</summary>
+        /// <summary>Radar stations (Teams'): captures by flying low over them, and the vision they give (made on first use).</summary>
+        void TickRadar(float dt)
+        {
+            var rules = _mode.RadarStations;
+            if (rules == null)
+                return;
+            _radar ??= RadarWorld.Create(rules);
+            _radar?.Tick(_score, dt);
+        }
+
+        /// <summary>Supply drops (Teams'): crates on their schedule, taken by the first plane through them (made on first use).</summary>
+        void TickSupplies(float dt)
+        {
+            var rules = _mode.SupplyDrops;
+            if (rules == null)
+                return;
+            _supplies ??= SupplyWorld.Create(rules);
+            _supplies.Tick(_score, dt);
+        }
+
+        /// <summary>The level as built again: no banners out, every capture field and radar station neutral and dormant, no crates.</summary>
         void DropModeWorlds()
         {
             _banners?.Dispose();
             _banners = null;
             _fields?.Dispose();
             _fields = null;
+            _radar?.Dispose();
+            _radar = null;
+            _supplies?.Dispose();
+            _supplies = null;
             _spawnChoice = null;
         }
 
@@ -793,6 +872,83 @@ namespace WingingIt.Match
         }
 
         /// <summary>
+        /// The shop: parks <see cref="Classes"/>[<paramref name="classIndex"/>] in the hangar wearing
+        /// <paramref name="skinId"/>, owned or not. Only from the main menu; nothing is picked or bought.
+        /// <see cref="EndSkinPreview"/> puts the picked class and the equipped skin back.
+        /// </summary>
+        public void PreviewSkin(int classIndex, string skinId)
+        {
+            if (_dismissed || !_parked || IsLoadingMap || _clock.Phase != MatchPhase.Menu || player == null)
+                return;
+            var spot = HangarSpot;
+            if (spot != null && IsClass(classIndex) && player.Stats != classes[classIndex])
+            {
+                player.SetStats(classes[classIndex]);
+                player.SpawnOnGround(spot.position, spot.rotation);
+            }
+            if (player.TryGetComponent(out PlaneVisuals visuals))
+            {
+                visuals.SkinId = skinId;
+                visuals.DecalId = PlayerProfile.Current.EquippedDecal;
+                visuals.TrailId = PlayerProfile.Current.EquippedTrail;
+                visuals.PreviewTrail = false;
+                visuals.PreviewExplosion = null;
+            }
+        }
+
+        /// <summary>
+        /// The shop's DECALS tab: the hangar plane (<see cref="Classes"/>[<paramref name="classIndex"/>], in the equipped
+        /// skin) wears <paramref name="decalId"/>'s nose art, owned or not. <see cref="EndSkinPreview"/> puts the equipped one back.
+        /// </summary>
+        public void PreviewDecal(int classIndex, string decalId)
+        {
+            PreviewSkin(classIndex, PlayerProfile.Current.EquippedSkin);
+            if (_dismissed || !_parked || IsLoadingMap || _clock.Phase != MatchPhase.Menu || player == null)
+                return;
+            if (player.TryGetComponent(out PlaneVisuals visuals))
+                visuals.DecalId = decalId;
+        }
+
+        /// <summary>
+        /// The shop's BLASTS tab: the hangar plane (<see cref="Classes"/>[<paramref name="classIndex"/>], in the equipped
+        /// skin) has <paramref name="explosionId"/> going off over it every few seconds, owned or not. <see cref="EndSkinPreview"/>
+        /// ends it too.
+        /// </summary>
+        public void PreviewExplosion(int classIndex, string explosionId)
+        {
+            PreviewSkin(classIndex, PlayerProfile.Current.EquippedSkin);
+            if (_dismissed || !_parked || IsLoadingMap || _clock.Phase != MatchPhase.Menu || player == null)
+                return;
+            if (player.TryGetComponent(out PlaneVisuals visuals))
+                visuals.PreviewExplosion = explosionId;
+        }
+
+        /// <summary>
+        /// The shop's TRAILS tab: the hangar plane (<see cref="Classes"/>[<paramref name="classIndex"/>], in the equipped
+        /// skin) shows <paramref name="trailId"/> as a still ribbon behind its tail, owned or not. <see cref="EndSkinPreview"/>
+        /// ends it too.
+        /// </summary>
+        public void PreviewTrail(int classIndex, string trailId)
+        {
+            PreviewSkin(classIndex, PlayerProfile.Current.EquippedSkin);
+            if (_dismissed || !_parked || IsLoadingMap || _clock.Phase != MatchPhase.Menu || player == null)
+                return;
+            if (player.TryGetComponent(out PlaneVisuals visuals))
+            {
+                visuals.TrailId = trailId;
+                visuals.PreviewTrail = true;
+            }
+        }
+
+        /// <summary>Leaving the shop: the hangar shows the class picked last in the equipped skin, nose art and trail again (no ribbon, no blasts).</summary>
+        public void EndSkinPreview()
+        {
+            if (_parked && player != null && IsClass(s_classIndex) && player.Stats != classes[s_classIndex])
+                ParkInHangar();
+            ApplyEquippedSkin();
+        }
+
+        /// <summary>
         /// Picks <see cref="Classes"/>[<paramref name="index"/>] on the class select screen: the player spawns fresh over
         /// home in it, the bots join, and the countdown starts. In the main menu scene the picked map's scene loads first
         /// (behind the loading screen) and the mode's pieces spawn in it.
@@ -859,8 +1015,89 @@ namespace WingingIt.Match
                 roster.enabled = true;
                 roster.Refresh(); // the bots appear now, frozen in place for the countdown
             }
+            bool playerParked = LineUpForTakeoff();
+            _clock.IntroLength = playerParked && cameraRig != null ? introLength : 0f;
             _clock.StartCountdown();
+            if (_clock.InIntro)
+                PlayIntro();
+            if (_clock.Phase == MatchPhase.Playing)
+                StartTakeoffRolls(); // no countdown at all
             ApplyPhase();
+        }
+
+        /// <summary>
+        /// The opening takeoff, in every mode but an air-start arena's (Ram Royale's ring): each team's planes, the
+        /// player's and the bots, parked in the takeoff file down its home runway (<see cref="Airfield.RunwaySpawnSlot"/>,
+        /// a carrier's down its deck), the slowest class (top speed) at the back and the fastest at the front
+        /// (<see cref="SpawnRules.TakeoffOrder"/>). They roll at GO (<see cref="StartTakeoffRolls"/>). A team with no open
+        /// home field, planes past the file's slots and planes the mode starts somewhere of its own keep their spawn.
+        /// True if the player is in a file.
+        /// </summary>
+        bool LineUpForTakeoff()
+        {
+            _lineup.Clear();
+            if (_arena != null && _arena.AirStart)
+                return false;
+            var teams = new SortedDictionary<int, List<PlaneRespawner>>();
+            foreach (var plane in PlaneController.All)
+                if (plane.IsAlive && plane.TryGetComponent<PlaneRespawner>(out var respawner)
+                    && !_mode.TryGetSpawnPose(plane, plane.Position, out _, out _)) // a mode's own start stands
+                {
+                    if (!teams.TryGetValue(plane.Team, out var list))
+                        teams[plane.Team] = list = new List<PlaneRespawner>();
+                    list.Add(respawner);
+                }
+            foreach (var (team, planes) in teams)
+            {
+                var home = Airfield.HomeOf(team);
+                if (home == null || !home.IsOpen || home.RunwaySpawn == null)
+                    continue;
+                var speeds = new List<float>();
+                foreach (var r in planes)
+                {
+                    var stats = r.GetComponent<PlaneController>().Stats;
+                    speeds.Add(stats != null ? stats.maxSpeed : 0f);
+                }
+                var order = SpawnRules.TakeoffOrder(speeds);
+                for (int slot = 0; slot < order.Count && slot < Airfield.RunwaySpawnSlots; slot++)
+                {
+                    var respawner = planes[order[slot]];
+                    respawner.SpawnOnGroundAt(home.RunwaySpawnSlot(slot));
+                    var plane = respawner.GetComponent<PlaneController>();
+                    if (plane.IsGrounded)
+                        _lineup.Add(plane);
+                }
+            }
+            return player != null && _lineup.Contains(player);
+        }
+
+        /// <summary>GO: every plane still parked in a takeoff file lets its brakes off at full throttle.</summary>
+        void StartTakeoffRolls()
+        {
+            foreach (var plane in _lineup)
+                if (plane != null)
+                    plane.StartTakeoffRoll();
+            _lineup.Clear();
+        }
+
+        /// <summary>
+        /// The countdown's opening shot: the camera sweeps over the player's team in its takeoff file and settles behind
+        /// the player's plane as the 3-2-1 starts.
+        /// </summary>
+        void PlayIntro()
+        {
+            var home = Airfield.HomeOf(player.Team);
+            if (home == null)
+                return;
+            Vector3 sum = Vector3.zero;
+            int n = 0;
+            foreach (var plane in _lineup)
+                if (plane.Team == player.Team)
+                {
+                    sum += plane.Position;
+                    n++;
+                }
+            cameraRig.PlayIntro(n > 0 ? sum / n : player.Position, home.RunwayDirection, home.transform.right, introLength);
         }
 
         /// <summary>
@@ -987,7 +1224,10 @@ namespace WingingIt.Match
             if (playing)
                 RegisterPilots();
             if (_clock.Phase == MatchPhase.Ended)
+            {
                 RegisterPilots(); // anyone who joined late and never died still gets a line
+                PayPlayer();
+            }
             PhaseChanged?.Invoke(_clock.Phase);
         }
 
@@ -1011,6 +1251,21 @@ namespace WingingIt.Match
             foreach (var go in controlObjects)
                 if (go != null)
                     go.SetActive(on);
+        }
+
+        /// <summary>The match is over: the player's coins and XP, and the first-flight skin after their first match, once (leaving early pays nothing).</summary>
+        void PayPlayer()
+        {
+            if (Payout != null || player == null)
+                return;
+            var line = _score.Get(player);
+            int winner = Winner;
+            int points = line != null ? line.Points : 0;
+            bool won = winner != MatchScore.Draw && winner == PlayerTeam;
+            Payout = CoinRates.Current.Pay(PlayerProfile.Current, points, won);
+            CoinDouble = new DoubleCoinsOffer(Payout.Value);
+            Xp = LevelRates.Current.Award(PlayerProfile.Current, points, won);
+            UnlockedSkin = SkinCatalog.Current.GrantFirstFlight(PlayerProfile.Current);
         }
 
         PilotRef Ref(PlaneController plane) => new(plane, PilotName(plane), plane.Team);

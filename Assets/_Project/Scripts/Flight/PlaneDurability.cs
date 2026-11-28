@@ -7,13 +7,13 @@ namespace WingingIt.Flight
     public class PlaneDurability : ScriptableObject
     {
         [Tooltip("At 0 the plane explodes.")]
-        [Min(1f)] public float body = 100f;
+        [Min(1f)] public float body = 75f;
         [Tooltip("Per wing. At 0 the wing breaks off.")]
-        [Min(1f)] public float wing = 45f;
-        [Min(1f)] public float horizontalStabilizer = 30f;
-        [Min(1f)] public float verticalStabilizer = 30f;
+        [Min(1f)] public float wing = 33.75f;
+        [Min(1f)] public float horizontalStabilizer = 22.5f;
+        [Min(1f)] public float verticalStabilizer = 22.5f;
         [Tooltip("At 0 the engine dies (glide only) but stays attached and keeps soaking hits.")]
-        [Min(1f)] public float engine = 50f;
+        [Min(1f)] public float engine = 37.5f;
 
         public float GetMaxHealth(PlanePartType type) => type switch
         {

@@ -17,6 +17,7 @@ Last updated: 2026-10-19
 | Economy | Coins per match (scaled by score) → random cosmetic prize machine, Crossy Road style | 2026-10-13 |
 | Business model | Free to play: cosmetic sales, coin sales, rewarded ads for coins | 2026-10-13 |
 | Networking | Dedicated servers (server-authoritative) | 2026-10-13 |
+| Netcode library | Netcode for GameObjects 2.13.3 (3.x needs Unity 6000.7). Own client prediction and reconciliation for the player's plane, interpolation for the rest → [multiplayer](../08-Technical/multiplayer.md#netcode-first-slice-built-2026-10-29) | 2026-10-29 |
 | Damage model | Per-part (GTA style). Lost parts change flight until repair or crash; body at 0 = explode; lost parts can't be hit again | 2026-10-13 |
 | Landing gear | Deploys automatically near the ground; landing before it's fully out = crash | 2026-10-13 |
 | Repair | Fixed times (5 / 10 / 15 s); restores all parts | 2026-10-13 |
@@ -30,13 +31,13 @@ Last updated: 2026-10-19
 | Gun mounting | Wing-mounted: losing a wing halves firepower | 2026-10-14 |
 | Class switching | On every respawn (pick while the respawn timer runs), or parked and repaired at a **home** airfield (not a captured one). The class picker shows how many teammates fly each class; no class limits → [aircraft-classes](../02-Mechanics/aircraft-classes.md#class-selection) | 2026-10-17 |
 | Teams tie-breaker | A tie when time runs out is a **draw**. No overtime for now; revisit after playtests | 2026-10-17 |
-| Spawning | Per level (`LevelSettings`): **Air** (over the home airfield at cruise) or **Runway** (parked at the threshold, take off yourself). After a repair, always a runway takeoff → [flight-model](../02-Mechanics/flight-model.md#spawning) | 2026-10-15 |
+| Spawning | A match opens parked in the home takeoff file (flyover, 3-2-1, full throttle at GO); every respawn is in the air over the field, facing the map's middle. Ram Royale keeps its air ring. Free flight still uses the level's `LevelSettings` (Air / Runway). After a repair, always a runway takeoff → [flight-model](../02-Mechanics/flight-model.md#spawning) | 2026-10-30 |
 
 ## Still Open
 
 ### Blocking for Prototype
 
-1. **Netcode library** (NGO / Fish-Networking / Fusion) → [multiplayer](../08-Technical/multiplayer.md)
+1. ~~**Netcode library**~~ → decided 2026-10-29: Netcode for GameObjects 2.13.3, with our own client prediction ([multiplayer](../08-Technical/multiplayer.md#netcode-first-slice-built-2026-10-29))
 
 ### Design
 
@@ -51,5 +52,5 @@ Last updated: 2026-10-19
 
 5. **Loot box compliance:** selling coins for random items needs odds disclosure and region handling → [economy](../01-Game-Design/economy-and-monetization.md#-loot-box-regulation)
 6. Server hosting provider and regions.
-7. PC storefront (Steam?).
+7. ~~PC storefront~~: **Steam** (decided 2026-11-18) → [economy](../01-Game-Design/economy-and-monetization.md#stores-by-platform-decided-2026-11-18)
 8. Final title?

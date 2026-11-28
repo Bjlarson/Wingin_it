@@ -18,20 +18,53 @@ namespace WingingIt.Editor
             Build(BuildTarget.StandaloneWindows64, Path.Combine(outputDir, ProductName + ".exe"));
         }
 
+        /// <summary>
+        /// A Windows development build in Builds/WindowsDev/, for tests that need what release builds leave out (the fake
+        /// ad network behind <c>-watchAd</c>).
+        /// </summary>
+        public static void BuildWindowsDevelopment()
+        {
+            string outputDir = Path.Combine(OutputRoot(), "WindowsDev");
+            Build(BuildTarget.StandaloneWindows64, Path.Combine(outputDir, ProductName + ".exe"), development: true);
+        }
+
         public static void BuildAndroid()
         {
             string outputDir = Path.Combine(OutputRoot(), "Android");
             Build(BuildTarget.Android, Path.Combine(outputDir, ProductName + ".apk"));
         }
 
-        public static void BuildAll()
+        /// <summary>
+        /// The headless Linux dedicated server (needs the Linux Dedicated Server module): Builds/LinuxServer/, what the
+        /// Edgegap container runs (Server/Dockerfile).
+        /// </summary>
+        public static void BuildLinuxServer()
         {
-            BuildWindows();
-            BuildAndroid();
+            string outputDir = Path.Combine(OutputRoot(), "LinuxServer");
+            Build(BuildTarget.StandaloneLinux64, Path.Combine(outputDir, ProductName + "Server.x86_64"), server: true);
         }
 
-        static void Build(BuildTarget target, string locationPathName)
+        /// <summary>Builds for whichever of Windows / Android the Editor is on, then switches to the other (build it next call).</summary>
+        public static void BuildAll()
         {
+            bool android = EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android;
+            if (android) BuildAndroid(); else BuildWindows();
+            if (android) BuildWindows(); else BuildAndroid();
+        }
+
+        static void Build(BuildTarget target, string locationPathName, bool server = false, bool development = false)
+        {
+            // URP picks the shader variants to keep from the quality levels of the Editor's active platform, not the
+            // build's: an Android build made from a Windows-set Editor strips every Lit/Unlit/Terrain variant the
+            // phone's Mobile_RPAsset needs, and the device draws only the custom shaders (sky, tree billboards).
+            // So switch first and build on the next call, once the switch has settled.
+            if (EditorUserBuildSettings.activeBuildTarget != target)
+            {
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildPipeline.GetBuildTargetGroup(target), target);
+                Debug.LogWarning($"[PlayerBuilder] {target}: switched the Editor to {target}; nothing built. " +
+                                 "Run the build again now that shaders strip for this platform.");
+                return;
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(locationPathName));
 
             var scenes = new List<string>();
@@ -45,12 +78,13 @@ namespace WingingIt.Editor
                 scenes = scenes.ToArray(),
                 locationPathName = locationPathName,
                 target = target,
-                options = BuildOptions.None
+                subtarget = server ? (int)StandaloneBuildSubtarget.Server : (int)StandaloneBuildSubtarget.Player,
+                options = development ? BuildOptions.Development : BuildOptions.None
             };
 
             BuildReport report = BuildPipeline.BuildPlayer(options);
             BuildSummary summary = report.summary;
-            Debug.Log($"[PlayerBuilder] {target}: {summary.result} in {summary.totalTime.TotalSeconds:F0}s, " +
+            Debug.Log($"[PlayerBuilder] {target}{(server ? " server" : "")}{(development ? " development" : "")}: {summary.result} in {summary.totalTime.TotalSeconds:F0}s, " +
                       $"{summary.totalErrors} errors -> {locationPathName} ({summary.totalSize / (1024 * 1024)} MB)");
         }
 

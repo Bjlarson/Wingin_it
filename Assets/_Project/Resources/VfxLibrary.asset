@@ -15,6 +15,8 @@ MonoBehaviour:
   effects:
   - kind: 0
     prefab: {fileID: 2274032897148296218, guid: 614269f8f0830664aa91c0009e10f735, type: 3}
+  - kind: 27
+    prefab: {fileID: 6162255448446537710, guid: dda437910680fbf4093a26bbbd76c1a9, type: 3}
   - kind: 1
     prefab: {fileID: 5422015755289033425, guid: e266bc000e279114c933e6b5e46c7ded, type: 3}
   - kind: 2
@@ -53,6 +55,26 @@ MonoBehaviour:
     prefab: {fileID: 1273790632541759908, guid: cdf85b750897ee7499dd7960419094c1, type: 3}
   - kind: 19
     prefab: {fileID: 5369688582716169012, guid: 690ac5a2bc13c6345a60cdf7988f744d, type: 3}
+  - kind: 20
+    prefab: {fileID: 2629421504804876260, guid: d159158f970f9b040aede3f7f8a7c791, type: 3}
+  - kind: 21
+    prefab: {fileID: 368177798021211465, guid: 81e4a7733712a704887f4e46848f729b, type: 3}
+  - kind: 22
+    prefab: {fileID: 5110365167997437594, guid: 99e95e4688f413745999dba1e492ef9d, type: 3}
+  - kind: 23
+    prefab: {fileID: 858498479663791059, guid: d7495392e93c24a4a9d8c2e100009ce1, type: 3}
+  - kind: 25
+    prefab: {fileID: 8614554543351318459, guid: 521f523d20b87a247a330a571ab94b70, type: 3}
+  - kind: 26
+    prefab: {fileID: 7866685088071514052, guid: c97330dcd4d0150479ddd59d220aa8a7, type: 3}
+  - kind: 24
+    prefab: {fileID: 1830329861348814010, guid: 924b09ede2e765b4f9436b5c819f13a3, type: 3}
+  - kind: 28
+    prefab: {fileID: 5969918666305726513, guid: 757192ce47d6b124d9f02662d987b02b, type: 3}
+  - kind: 29
+    prefab: {fileID: 3426992600020493677, guid: 57dee1f3b80085f46b8c6ff8c7973bdc, type: 3}
+  - kind: 30
+    prefab: {fileID: 6991111586797987926, guid: aaf62b02d7c7e24479a1407fe0580449, type: 3}
   shieldMesh: {fileID: -1980531734713561306, guid: c8afafe184fed3c448eabfef22913b5a, type: 3}
   shieldMaterial: {fileID: 2100000, guid: c32b1b4d137422449837b430ba55bb8c, type: 2}
   afterburnerMesh: {fileID: 778965875210069606, guid: c8afafe184fed3c448eabfef22913b5a, type: 3}

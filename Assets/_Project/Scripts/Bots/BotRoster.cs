@@ -69,6 +69,26 @@ namespace WingingIt.Bots
 
         /// <summary>How many bots a team needs so that it has <paramref name="teamSize"/> planes counting its <paramref name="humans"/>.</summary>
         public static int BotsWanted(int teamSize, int humans) => Mathf.Max(0, teamSize - humans);
+
+        /// <summary>
+        /// The <paramref name="index"/>th bot's patrol: two of <paramref name="fightAreas"/> (see <see cref="PatrolPair"/>),
+        /// nearest-<paramref name="home"/> areas first.
+        /// </summary>
+        public static List<Vector3> PatrolRoute(IReadOnlyList<Vector3> fightAreas, Vector3 home, int index)
+        {
+            var sorted = new List<Vector3>(fightAreas);
+            sorted.Sort((a, b) => FlatDistance(a, home).CompareTo(FlatDistance(b, home)));
+            var route = new List<Vector3>();
+            if (sorted.Count == 0)
+                return route;
+            var (from, to) = PatrolPair(index, sorted.Count);
+            route.Add(sorted[from]);
+            if (to != from)
+                route.Add(sorted[to]);
+            return route;
+        }
+
+        static float FlatDistance(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
     }
 
     /// <summary>
@@ -276,27 +296,11 @@ namespace WingingIt.Bots
             brain.RosterSlot = index;
             if (go.TryGetComponent<PlaneRespawner>(out var respawner))
                 respawner.SpawnNow();
-            brain.SetPatrol(PatrolRoute(home != null ? home.transform.position : go.transform.position, home != null ? index : team));
+            brain.SetPatrol(TeamFill.PatrolRoute(fightAreas, home != null ? home.transform.position : go.transform.position,
+                home != null ? index : team));
             _bots.Add(brain);
             return brain;
         }
-
-        /// <summary>The <paramref name="index"/>th bot's patrol: two fight areas (see <see cref="TeamFill.PatrolPair"/>), nearest-home areas first.</summary>
-        List<Vector3> PatrolRoute(Vector3 home, int index)
-        {
-            var sorted = new List<Vector3>(fightAreas);
-            sorted.Sort((a, b) => FlatDistance(a, home).CompareTo(FlatDistance(b, home)));
-            var route = new List<Vector3>();
-            if (sorted.Count == 0)
-                return route;
-            var (from, to) = TeamFill.PatrolPair(index, sorted.Count);
-            route.Add(sorted[from]);
-            if (to != from)
-                route.Add(sorted[to]);
-            return route;
-        }
-
-        static float FlatDistance(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
 
         /// <summary>
         /// How many of each class fly on <paramref name="team"/>. In a free-for-all (teams of one) it counts the whole

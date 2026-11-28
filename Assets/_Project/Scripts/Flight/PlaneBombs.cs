@@ -10,11 +10,14 @@ namespace WingingIt.Flight
     /// (holding keeps dropping one per <see cref="BombStats.dropInterval"/>). A bomb keeps the plane's velocity and
     /// falls under gravity until it hits something, then explodes: heavy damage to <see cref="GroundTarget"/>s in the
     /// blast, a little to planes. <see cref="TryPredictImpact"/> runs the same trajectory for the HUD's impact marker.
+    /// Over the network see <see cref="IOrdnance"/>.
     /// </summary>
     [DefaultExecutionOrder(10)] // after PlaneController, so bombs leave from this step's pose
     [RequireComponent(typeof(PlaneController))]
-    public class PlaneBombs : MonoBehaviour
+    public class PlaneBombs : MonoBehaviour, IOrdnance
     {
+        /// <summary>A network client's copy of someone else's bomb lives this much longer, so the server's blast ends it.</summary>
+        const float RemoteGrace = 0.5f;
         static readonly RaycastHit[] HitBuffer = new RaycastHit[16];
         static readonly Dictionary<PlaneHealth, float> SplashTargets = new();
         static readonly List<(GroundTarget target, float distance)> GroundTargets = new();
@@ -35,6 +38,7 @@ namespace WingingIt.Flight
             public Vector3 Position;
             public Vector3 Velocity;
             public float TimeLeft;
+            public int Number;
             public Transform Visual;
         }
 
@@ -66,6 +70,7 @@ namespace WingingIt.Flight
         public event Action<PlaneBombs, GroundTarget, float> HitGroundTarget;
         /// <summary>Raised where a bomb explodes.</summary>
         public event Action<PlaneBombs, Vector3> Exploded;
+        public event Action<OrdnanceEvent> Broadcast;
 
         public PlaneController Plane => _plane;
         public BombStats Stats => _plane.Stats != null && _plane.Stats.bombs != null ? _plane.Stats.bombs : FallbackStats();
@@ -77,6 +82,9 @@ namespace WingingIt.Flight
         public int InFlight => _bombs.Count;
         /// <summary>0..1 until the next bomb can drop (1 = ready).</summary>
         public float Readiness => 1f - Mathf.Clamp01(_cooldown / Stats.dropInterval);
+        public WeaponKind Kind => WeaponKind.Bombs;
+        public int Launches { get; private set; }
+        public bool PredictsLaunches => true;
 
         void Awake()
         {
@@ -122,6 +130,44 @@ namespace WingingIt.Flight
         {
             Ammo = MaxAmmo;
             _cooldown = 0f;
+        }
+
+        public void SetServerAmmo(int ammo) => Ammo = Mathf.Clamp(ammo, 0, MaxAmmo);
+
+        public void ReportServerHit(PlaneHealth target, PartDamageInfo info) => HitPlane?.Invoke(this, target, info);
+
+        public void ShowServerEvent(in OrdnanceEvent e, float age)
+        {
+            if (_plane.Role == SimRole.Authority || (_plane.Role == SimRole.Predicted && PredictsLaunches))
+                return; // ours were dropped and blasted here already
+            var s = Stats;
+            if (e.Kind == OrdnanceEventKind.Launch)
+            {
+                Launches = Mathf.Max(Launches, e.Number);
+                var bomb = new Bomb
+                {
+                    Position = e.Point,
+                    Velocity = e.Velocity,
+                    TimeLeft = s.lifetime + RemoteGrace,
+                    Number = e.Number,
+                    Visual = CreateVisual(s, e.Point, e.Velocity),
+                };
+                if (age > 0f && !Step(s, ref bomb, age))
+                    ProjectileVisuals.Release(bomb.Visual);
+                else
+                    _bombs.Add(bomb);
+            }
+            else if (e.Kind == OrdnanceEventKind.Blast)
+            {
+                for (int i = _bombs.Count - 1; i >= 0; i--)
+                    if (_bombs[i].Number == e.Number)
+                    {
+                        ProjectileVisuals.Release(_bombs[i].Visual);
+                        _bombs.RemoveAt(i);
+                    }
+                Explosions.PlayBlast(e.Point, e.Surface, e.Ground, s.splashRadius);
+                Exploded?.Invoke(this, e.Point);
+            }
         }
 
         /// <summary>Release point and velocity for a bomb dropped from the given plane pose.</summary>
@@ -197,15 +243,19 @@ namespace WingingIt.Flight
         void DropOne(BombStats s)
         {
             Ammo--;
+            Launches++;
             ReleaseState(_plane.Position, _plane.Rotation, _plane.Velocity, out var origin, out var velocity);
             _bombs.Add(new Bomb
             {
                 Position = origin,
                 Velocity = velocity,
                 TimeLeft = s.lifetime,
+                Number = Launches,
                 Visual = CreateVisual(s, origin, velocity),
             });
             Dropped?.Invoke(this);
+            if (_plane.Role == SimRole.Authority)
+                Broadcast?.Invoke(OrdnanceEvent.Launch(Launches, origin, velocity));
         }
 
         void StepBombs(float dt)
@@ -226,16 +276,20 @@ namespace WingingIt.Flight
             }
         }
 
-        /// <summary>Moves one bomb along its parabola. Returns false once it has exploded or timed out.</summary>
+        /// <summary>
+        /// Moves one bomb along its parabola. Returns false once it has exploded or timed out. A network client's copy of
+        /// someone else's bomb hits nothing here: it falls until the server's blast (or quietly runs out).
+        /// </summary>
         bool Step(BombStats s, ref Bomb b, float dt)
         {
             // Exact free fall over the step, swept as a straight chord (same as the prediction).
             Vector3 to = s.PositionAt(b.Position, b.Velocity, dt);
             Vector3 move = to - b.Position;
             float distance = move.magnitude;
-            if (distance > 1e-4f && TryHit(b.Position, move / distance, distance, s.bombRadius, out var hit))
+            if (_plane.Role != SimRole.Interpolated && distance > 1e-4f &&
+                TryHit(b.Position, move / distance, distance, s.bombRadius, out var hit))
             {
-                Explode(hit.point, hit.collider);
+                Explode(b.Number, hit.point, hit.collider);
                 return false;
             }
             b.Position = to;
@@ -268,10 +322,19 @@ namespace WingingIt.Flight
             return found;
         }
 
-        /// <summary>Direct damage to a plane part hit (if any), then the blast: ground targets hard, plane bodies lightly.</summary>
-        void Explode(Vector3 point, Collider directHit)
+        /// <summary>
+        /// Direct damage to a plane part hit (if any), then the blast: ground targets hard, plane bodies lightly. On a
+        /// network client only the blast shows: the damage is the server's.
+        /// </summary>
+        void Explode(int number, Vector3 point, Collider directHit)
         {
             var s = Stats;
+            if (_plane.Role != SimRole.Authority)
+            {
+                Explosions.PlayBlast(point, directHit, s.splashRadius);
+                Exploded?.Invoke(this, point);
+                return;
+            }
             PlaneHealth directHealth = null;
             if (directHit != null && PlanePart.TryGetFromCollider(directHit, out var part))
             {
@@ -284,6 +347,7 @@ namespace WingingIt.Flight
             if (directHealth != null)
                 SplashTargets[directHealth] = 0f;
             Explosions.FindPlanesInRadius(point, s.splashRadius, transform, SplashTargets); // never splash ourselves
+            var anchor = Explosions.BlastAnchor(directHealth, SplashTargets);
             foreach (var (health, distance) in SplashTargets)
                 DamagePlane(health, health.GetPart(PlanePartType.Body), s.PlaneSplashDamageAt(distance), point);
             SplashTargets.Clear();
@@ -298,8 +362,13 @@ namespace WingingIt.Flight
             }
             GroundTargets.Clear();
 
-            Explosions.PlayBlast(point, directHit, s.splashRadius);
+            var surface = Explosions.ClassifyBlast(directHit, point, out var ground);
+            Explosions.PlayBlast(point, surface, ground, s.splashRadius);
             Exploded?.Invoke(this, point);
+            Broadcast?.Invoke(new OrdnanceEvent
+            {
+                Kind = OrdnanceEventKind.Blast, Number = number, Point = point, Plane = anchor, Surface = surface, Ground = ground,
+            });
         }
 
         void DamagePlane(PlaneHealth health, PlanePart part, float amount, Vector3 point)

@@ -82,7 +82,7 @@ namespace WingingIt.Flight
 
         void FixedUpdate()
         {
-            if (!Plane.IsAlive)
+            if (!Plane.IsAlive || Plane.Role == SimRole.Interpolated) // a network copy's gear comes with its snapshots
                 return;
             HeightAboveGround = MeasureHeight(Plane.Position);
             Step(HeightAboveGround, Plane.Velocity.y, Time.fixedDeltaTime);
@@ -98,6 +98,27 @@ namespace WingingIt.Flight
 
             float time = _wantsDown ? deployTime : retractTime;
             Extension = Mathf.MoveTowards(Extension, _wantsDown ? 1f : 0f, dt / Mathf.Max(0.01f, time));
+            Refresh();
+        }
+
+        /// <summary>One step outside FixedUpdate, measured from the plane's simulated pose (a network replay).</summary>
+        public void ReplayStep(float dt)
+        {
+            HeightAboveGround = MeasureHeight(Plane.Position);
+            Step(HeightAboveGround, Plane.Velocity.y, dt);
+        }
+
+        /// <summary>What the gear carries between steps, for a network snapshot (see <see cref="PlaneState"/>).</summary>
+        public void CaptureState(out float extension, out bool wantsDown)
+        {
+            extension = Extension;
+            wantsDown = _wantsDown;
+        }
+
+        public void RestoreState(float extension, bool wantsDown)
+        {
+            _wantsDown = wantsDown;
+            Extension = extension;
             Refresh();
         }
 

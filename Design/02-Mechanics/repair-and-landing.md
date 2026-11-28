@@ -163,6 +163,14 @@ Measured in the test scene: a Fighter flying straight out of the field at 300 m 
 - Dev key **J** makes every AA gun, your own included, treat you as an enemy, to feel what attacking an airfield is like. **T** tows a drone in front of you: do it over the field to watch your AA work. The test drones were moved out of AA range.
 - Turrets are on the airfield prefab and only armed while it's a home airfield (`Airfield.IsHome`), so a neutral or captured field's guns stay idle.
 
+## Carrier Airfields (built 2026-10-30)
+
+A field whose pad would be mostly sea is an **aircraft carrier** on open water instead of a strip built out of the sea (`AirfieldAnchor.carrier`; `MapLayoutWriter.Carrier` finds open water for the hull, keeping the field's heading, and a capture carrier stays as far from one home as the other). The homes on **Island v2** and **Shattered Archipelago** are carriers; their capture fields have no open water on the equal-distance line and stay shore strips.
+
+- `Prefabs/Carrier.prefab` (`CarrierBuilder`, model from `ArtSource/Carrier/build_carrier.py`) is laid out like the land field, so everything that works a field works a carrier: a 40 × 400 m runway down a deck **16 m above the sea**, landing and takeoff toward the bow, the repair zone on the far half, the island as the "Control Tower", four AA guns on sponsons at the deck's corners, the takeoff file down the deck's centreline, and the menu hangar spot on the starboard lift.
+- Stationary for now (no moving deck, no arrestor wires): it lands like a shorter runway. Every class gets off before the bow from the first takeoff slot at full throttle, and a by-the-book landing stops on the deck in the repair zone (`CarrierFlightTests`).
+- The terrain cuts no pad under a carrier and its trees aren't kept off the water there.
+
 ## Interactions
 
 - **Support plane** Repair Aura heals in the air, but can't reattach lost parts. It's the one exception to "no air regen" and makes Support valuable.

@@ -47,6 +47,21 @@ namespace WingingIt.UI
         // Each on-screen button presses the gamepad control its action is bound to, so it follows a rebind.
         (OnScreenButton button, InputAction action, int index)[] _bound;
 
+        /// <summary>
+        /// Points the controls at a plane made at runtime (a network match's own): its input and the weapons it carries.
+        /// Call before the controls' object first wakes. No eject button: ejection isn't networked yet.
+        /// </summary>
+        public void Configure(PlayerFlightInput input, GameObject plane)
+        {
+            player = input;
+            guns = plane.GetComponent<PlaneGuns>();
+            rockets = plane.GetComponent<PlaneRockets>();
+            missiles = plane.GetComponent<PlaneMissiles>();
+            bombs = plane.GetComponent<PlaneBombs>();
+            ability = plane.GetComponent<PlaneAbility>();
+            ejection = null;
+        }
+
         void Awake()
         {
             if (player != null && controlsRoot != null)

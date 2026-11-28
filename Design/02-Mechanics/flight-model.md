@@ -79,7 +79,14 @@ Tuning target: one wing missing should be **way harder** but survivable for a fo
 
 ## Spawning
 
-**Decided (2026-10-15):** each level picks its spawn mode with a `LevelSettings` object in the scene (no object = Air).
+**Decided (2026-10-30):** a match **opens on the ground** and every **respawn is in the air**, on every map and in every mode but an air-start arena's (Ram Royale's ring), offline and online alike.
+
+- **Opening takeoff:** every plane, the player's and the bots, starts parked in its team's **takeoff file** in single file down the home runway's centreline (the takeoff slots below; on a carrier, down the deck; 2026-11-04, was beside the runway). The slowest class (top speed) takes the back slot and the fastest the front, so nobody runs into the plane ahead (`SpawnRules.TakeoffOrder`). The camera **flies over the file for 4 s** (`FlightCameraRig.PlayIntro`, nothing on screen), settles behind the player's plane, then the usual 3-2-1 (`MatchClock.IntroLength`, `MatchManager.introLength`). At **GO** every parked plane lets the brakes off at **full throttle** (`PlaneController.StartTakeoffRoll`); the pilot pulls up at flying speed as ever (every class needs ~25–30 m). Bots take off with their usual takeoff, and hold their straight climb-out (60 m) before anything but terrain, so a teammate lifting off ahead isn't a sidestep into the deck. No ghosting: the file's order and spacing keep it clear. A team with no open home field, and planes past the file's 9 slots, get the air spawn.
+- **Online:** the server lines everyone up the same way when play starts (after the warmup) and they roll at once (no frozen countdown online, no flyover); clients see the parked planes with the gear down. Joining a match already going, as offline for a bot that fills in later, is an air spawn.
+- **Air respawns (2026-10-30):** over the field itself, not on its approach (out of the way of planes landing to repair): `SpawnRules.AirSpawnLead` (150 m) from the field's middle toward the **map's middle** (halfway between the two homes), level and facing it; a field that is itself the middle (Teams' Central) faces its owner's enemy home. At least 250 m above the runway and 150 m above the highest thing round the spot and 500 m ahead, under the ceiling's band (`SpawnRules.AirSpawnAltitude`). That keeps it inside the home AA's cover, the only spawn protection. `Airfield.AirSpawn` moves there in play once both homes are loaded (again when the fields, the owner or the ceiling change); a level with one home (FlightTest) keeps it as built. Slots: the first free of 9 (`Airfield.FreeAirSlot`), else the one furthest from everyone. The field is the nearest friendly one to where the plane went down (home, or a held capture field), or the player's SPAWN AT pick.
+- **Fixed with it:** a spawn now moves the drawn pose too (rigidbody interpolation is off until the next physics step), so during the frozen countdown the plane and the camera are where the plane is, not still in the menu's hangar (which on the map is under the ground).
+
+**Free flight (2026-10-15):** outside a match, each level picks its spawn mode with a `LevelSettings` object in the scene (no object = Air).
 
 | Mode | Where you appear | Use it for |
 |---|---|---|
@@ -93,7 +100,7 @@ Tuning target: one wing missing should be **way harder** but survivable for a fo
 - Takeoff is the same as after a repair: throttle up (W) or boost, then pitch up once at stall speed. The gear retracts above 35 m.
 - **Touch:** touch has no throttle control and auto-throttle idles while the gear is locked. Boosting on the wheels starts a *takeoff run*, which holds auto-throttle at cruise until the gear is up, so the plane doesn't fall back to idle on the climb-out. This also fixes the touch takeoff after a repair.
 - Debug HUD: "READY FOR TAKEOFF" while parked after a runway spawn. Dev key **N** flips the level between Air and Runway and respawns you with the new mode.
-- Open for later: a match-start group takeoff for Teams (Phase 6) can reuse the Runway mode and the slots.
+- The match-start group takeoff (2026-10-30, above) reuses the slots.
 
 ## Edge Cases
 

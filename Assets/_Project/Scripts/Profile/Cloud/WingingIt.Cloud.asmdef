@@ -1,0 +1,27 @@
+{
+    "name": "WingingIt.Cloud",
+    "rootNamespace": "WingingIt",
+    "references": [
+        "WingingIt.Runtime",
+        "Unity.Services.Core",
+        "Unity.Services.Authentication",
+        "Unity.Services.CloudSave"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "WINGINGIT_UGS"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.services.cloudsave",
+            "expression": "3.0.0",
+            "define": "WINGINGIT_UGS"
+        }
+    ],
+    "noEngineReferences": false
+}

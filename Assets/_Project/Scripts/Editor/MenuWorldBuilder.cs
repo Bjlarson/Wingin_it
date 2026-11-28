@@ -49,7 +49,7 @@ namespace WingingIt.Editor
         /// <summary>A clear day: the maps' day sky, a little hazier so the mountains fade, and banks of cloud over the valley.</summary>
         public static MapSky Sky()
         {
-            var sky = new MapSky { fogStart = 600f, fogEnd = 5500f, mirrorClouds = false, cloudCoreHalfHeight = 50f };
+            var sky = new MapSky { fogStart = 600f, fogEnd = 5500f, mirrorClouds = false, cloudCoreHalfHeight = 50f, cloudDrift = false };
             sky.skybox = MapSkyBuilder.DaySky(sky.fogColor);
             foreach (var (xz, radius, altitude, seed) in new[]
             {

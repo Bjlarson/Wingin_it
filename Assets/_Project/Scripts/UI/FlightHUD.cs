@@ -113,6 +113,33 @@ namespace WingingIt.UI
             }
         }
 
+        /// <summary>
+        /// A HUD made at runtime for a plane that didn't exist when the scene was built (a network match's own plane):
+        /// wired to the plane's parts, with its damage feedback, before it wakes. No match: the network match draws its
+        /// own clock and score.
+        /// </summary>
+        public static FlightHUD CreateFor(PlaneController plane, PlayerFlightInput player, FlightCameraRig rig, Camera view)
+        {
+            var go = new GameObject("Flight HUD");
+            go.SetActive(false);
+            var hud = go.AddComponent<FlightHUD>();
+            hud.plane = plane;
+            hud.player = player;
+            hud.cameraRig = rig;
+            hud.health = plane.GetComponent<PlaneHealth>();
+            hud.guns = plane.GetComponent<PlaneGuns>();
+            hud.rockets = plane.GetComponent<PlaneRockets>();
+            hud.missiles = plane.GetComponent<PlaneMissiles>();
+            hud.bombs = plane.GetComponent<PlaneBombs>();
+            hud.ability = plane.GetComponent<PlaneAbility>();
+            hud.gear = plane.GetComponent<LandingGear>();
+            hud.repair = plane.GetComponent<PlaneRepair>();
+            hud.viewCamera = view;
+            go.AddComponent<DamageFeedback>().Configure(plane, hud.health, player);
+            go.SetActive(true);
+            return hud;
+        }
+
         // Subscribed for the whole life of the HUD, not just while it shows: the match hides it while the class picker
         // is up (dead), and the kill feed should still have the kills from that time.
         void Awake()
@@ -351,6 +378,8 @@ namespace WingingIt.UI
             DrawMinimap();
             DrawBanners(scale, width);
             DrawFields(scale, width);
+            DrawRadar(scale, width);
+            DrawSupplies(scale, width);
             DrawCallouts(width);
             if ((widgets & MatchWidgets.KillFeed) != 0)
                 DrawKillFeed(width);
@@ -947,8 +976,8 @@ namespace WingingIt.UI
 
         /// <summary>
         /// Top-left, north up (or turned to our heading, by setting): the level photo, the boundary, airfields (team
-        /// colours; home fields outlined), friendly planes, enemies on our Support's radar (every plane in Ram Royale),
-        /// and us (white, bigger).
+        /// colours; home fields outlined), radar stations, friendly planes, enemies on our radar (near our Support or a
+        /// station we hold; every plane in Ram Royale), and us (white, bigger).
         /// </summary>
         void DrawMinimap()
         {
@@ -988,6 +1017,8 @@ namespace WingingIt.UI
 
             DrawBannerMapMarks(map, turn);
             DrawFieldMapMarks(map, turn);
+            DrawRadarMapMarks(map, turn);
+            DrawSupplyMapMarks(map, turn);
             bool ramRoyale = RamRoyale; // a small arena with nowhere to hide: everyone shows
             foreach (var other in PlaneController.All)
             {

@@ -35,6 +35,15 @@ namespace WingingIt.Settings
         HighContrast,
     }
 
+    /// <summary>Whether other pilots' plane skins show, or every other plane is drawn in the factory finish.</summary>
+    public enum OtherSkinsMode
+    {
+        /// <summary>Shown, unless High-contrast team colours are on (gold and orange skins would pass for the orange team).</summary>
+        Auto,
+        Show,
+        Hide,
+    }
+
     /// <summary>
     /// Every per-device setting as one plain record, saved as a single JSON string. Field names are the save format:
     /// renaming one resets it to its default for existing players.
@@ -84,6 +93,8 @@ namespace WingingIt.Settings
         public RenderDistance renderDistance = RenderDistance.High;
         public float fieldOfView = 60f;
         public bool speedFov = true;
+        /// <summary>White streaks past the edges of the view while boosting or diving past top speed (Camera/SpeedLines).</summary>
+        public bool speedLines = true;
         /// <summary>High dynamic range rendering. Off by default on phones, where it costs bandwidth for little gain.</summary>
         public bool hdr = true;
         /// <summary>A small frame rate / frame time readout in the top left corner.</summary>
@@ -101,6 +112,8 @@ namespace WingingIt.Settings
         public float damageEffects = 1f;
         public bool reduceFlashing;
         public TeamColorMode teamColors = TeamColorMode.Default;
+        /// <summary>Other pilots' skins (readability rules: a skin must never make a plane pass for the other team).</summary>
+        public OtherSkinsMode otherSkins = OtherSkinsMode.Auto;
         /// <summary>The minimap turns with the plane (heading up) instead of keeping north up.</summary>
         public bool minimapHeadingUp;
         /// <summary>Dev builds only: the F1 help, debug overlay and dev keys.</summary>
@@ -212,8 +225,8 @@ namespace WingingIt.Settings
         public const float MinRenderScale = 0.5f, MaxRenderScale = 1f;
         public const float MinFov = 50f, MaxFov = 80f;
         public const float MinHudScale = 0.75f, MaxHudScale = 1.25f;
-        /// <summary>The lowest combat-test part HP: 10% of normal.</summary>
-        public const float MinCombatHealth = 0.1f;
+        /// <summary>The combat-test part HP range: 10-130% of normal (130% is about the HP from before the 75% cut, for the big-hitbox A/B).</summary>
+        public const float MinCombatHealth = 0.1f, MaxCombatHealth = 1.3f;
         public static readonly int[] DesktopFrameRates = { 30, 60, 120, 144, 0 };
         public static readonly int[] MobileFrameRates = { 30, 60, 90, 120 };
 
@@ -306,6 +319,7 @@ namespace WingingIt.Settings
                         s.renderDistance = d.renderDistance;
                         s.fieldOfView = d.fieldOfView;
                         s.speedFov = d.speedFov;
+                        s.speedLines = d.speedLines;
                         s.hdr = d.hdr;
                         s.showFps = d.showFps;
                         break;
@@ -321,6 +335,7 @@ namespace WingingIt.Settings
                         s.damageEffects = d.damageEffects;
                         s.reduceFlashing = d.reduceFlashing;
                         s.teamColors = d.teamColors;
+                        s.otherSkins = d.otherSkins;
                         s.minimapHeadingUp = d.minimapHeadingUp;
                         s.devTools = d.devTools;
                         s.combatHealth = d.combatHealth;
@@ -387,7 +402,9 @@ namespace WingingIt.Settings
             s.damageEffects = Mathf.Clamp01(s.damageEffects);
             if (!Enum.IsDefined(typeof(TeamColorMode), s.teamColors))
                 s.teamColors = TeamColorMode.Default;
-            s.combatHealth = Mathf.Clamp(s.combatHealth, MinCombatHealth, 1f);
+            if (!Enum.IsDefined(typeof(OtherSkinsMode), s.otherSkins))
+                s.otherSkins = OtherSkinsMode.Auto;
+            s.combatHealth = Mathf.Clamp(s.combatHealth, MinCombatHealth, MaxCombatHealth);
             s.PilotLook = s.PilotLook.Clamped();
         }
 
@@ -430,5 +447,20 @@ namespace WingingIt.Settings
                 return normal;
             return team == 0 ? HighContrastBlue : team == 1 ? HighContrastOrange : normal;
         }
+
+        /// <summary>
+        /// Whether other pilots' planes wear their skins: the Other skins setting, where Auto hides them with High-contrast
+        /// team colours on (Gilded, Checkerboard, Hazard and Tiger are mostly gold or orange, the high-contrast orange team's
+        /// colour). The player's own plane always wears its skin.
+        /// </summary>
+        public static bool ShowOtherSkins => ShowsOtherSkins(Current._data);
+
+        /// <summary><see cref="ShowOtherSkins"/> for <paramref name="data"/>.</summary>
+        public static bool ShowsOtherSkins(SettingsData data) => data.otherSkins switch
+        {
+            OtherSkinsMode.Show => true,
+            OtherSkinsMode.Hide => false,
+            _ => data.teamColors != TeamColorMode.HighContrast,
+        };
     }
 }

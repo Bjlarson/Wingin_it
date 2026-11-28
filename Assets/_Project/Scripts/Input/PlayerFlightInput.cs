@@ -107,6 +107,16 @@ namespace WingingIt.Input
         public string EjectBindingName => _eject == null ? ""
             : _eject.GetBindingDisplayString(InputBinding.MaskByGroup(_lastDeviceWasGamepad ? InputBindings.GamepadGroup : InputBindings.KeyboardGroup));
 
+        /// <summary>
+        /// Sets up a player input added at run time (a network match's own plane). Call it before the component wakes:
+        /// add it while the plane is inactive.
+        /// </summary>
+        public void Configure(InputActionAsset inputActions, FlightCameraRig rig)
+        {
+            actions = inputActions;
+            cameraRig = rig;
+        }
+
         void Awake()
         {
             _plane = GetComponent<PlaneController>();

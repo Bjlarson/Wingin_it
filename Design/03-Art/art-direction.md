@@ -51,6 +51,7 @@ Rules so cosmetics never hurt readability:
 - **Team color zone:** wingtips and tail are always team-colored and can't be overridden by skins.
 - **Silhouette is locked:** skins change paint and decals, never the plane's shape.
 - **Damage smoke wins:** custom trails switch to standard damage smoke in the Damaged and Critical states.
+- **Skins never pass for a team:** no more than 15% of a skin may be a strong colour within 20° of the blue or red team colour (a catalog test, `SkinReadabilityTests`). The high-contrast orange team is too close to the gold and orange skins, so with High-contrast on, other pilots' skins are hidden by default (setting: Other pilots' skins).
 - **Plane models need UV layouts and material slots** that support swappable paint and decals from day one.
 
 ## Modular Planes (required by part damage)

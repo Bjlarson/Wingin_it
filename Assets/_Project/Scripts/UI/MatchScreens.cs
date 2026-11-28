@@ -7,6 +7,7 @@ using WingingIt.Bots;
 using WingingIt.CameraSystem;
 using WingingIt.Flight;
 using WingingIt.Maps;
+using WingingIt.Net;
 using WingingIt.Match;
 using WingingIt.Settings;
 using static WingingIt.UI.GlassGUI;
@@ -44,10 +45,12 @@ namespace WingingIt.UI
             Map,
             /// <summary>The PILOT screen: suit, helmet and canopy, previewed on the menu pilot.</summary>
             Pilot,
+            /// <summary>The HANGAR screen: the LOADOUT (equip what you own) and the SHOP, previewed on the hangar plane.</summary>
+            Hangar,
         }
 
-        // Main menu rows (keyboard / gamepad focus): PLAY, PILOT, then the gear and QUIT in the corner.
-        const int MainPlay = 0, MainPilot = 1, MainSettings = 2, MainQuit = 3;
+        // Main menu rows (keyboard / gamepad focus): PLAY, HANGAR, PILOT, then the gear and QUIT in the corner.
+        const int MainPlay = 0, MainHangar = 1, MainPilot = 2, MainSettings = 3, MainQuit = 4;
         // In-match menu rows.
         const int MenuResume = 0, MenuSettings = 1, MenuLeave = 2;
 
@@ -55,6 +58,7 @@ namespace WingingIt.UI
         readonly MenuNav _nav = new();
         SettingsPanel _settings;
         PilotPanel _pilot;
+        HangarPanel _hangar;
         bool _settingsOpen;
         Front _front;
         int _focus;
@@ -67,6 +71,14 @@ namespace WingingIt.UI
         object _screen;
         float _shownAt;
 
+        const string OnlinePref = "menu.online";
+        /// <summary>The game mode screen queues for an online match (FIND MATCH) instead of starting one with bots here.</summary>
+        static bool Online
+        {
+            get => PlayerPrefs.GetInt(OnlinePref, 0) == 1;
+            set => PlayerPrefs.SetInt(OnlinePref, value ? 1 : 0);
+        }
+
         static bool CanQuit => !Application.isMobilePlatform && Application.platform != RuntimePlatform.WebGLPlayer;
 
         void Awake()
@@ -74,6 +86,7 @@ namespace WingingIt.UI
             useGUILayout = false; // no GUILayout here: skips IMGUI's layout pass
             _settings = new SettingsPanel(_g, actions);
             _pilot = new PilotPanel(_g);
+            _hangar = new HangarPanel(_g);
             _cards = GameModeInfo.MenuCards(Debug.isDebugBuild);
         }
 
@@ -136,9 +149,23 @@ namespace WingingIt.UI
                     ClosePilot();
                 return;
             }
+            if (_front == Front.Hangar)
+            {
+                if (_hangar.HandleInput(_nav, match.Classes.Count))
+                    CloseHangar();
+                else if (_hangar.OnTrails)
+                    match.PreviewTrail(_hangar.ClassIndex, _hangar.FocusedTrail);
+                else if (_hangar.OnExplosions)
+                    match.PreviewExplosion(_hangar.ClassIndex, _hangar.FocusedExplosion);
+                else if (_hangar.OnDecals)
+                    match.PreviewDecal(_hangar.ClassIndex, _hangar.FocusedDecal);
+                else
+                    match.PreviewSkin(_hangar.ClassIndex, _hangar.FocusedSkin);
+                return;
+            }
             if (_front == Front.Main)
             {
-                int rows = CanQuit ? 4 : 3;
+                int rows = CanQuit ? 5 : 4;
                 if (_nav.Up) _focus = MenuMath.Step(_focus, -1, rows);
                 if (_nav.Down) _focus = MenuMath.Step(_focus, 1, rows);
                 if (_nav.Confirm)
@@ -153,7 +180,17 @@ namespace WingingIt.UI
 
             int pos = Mathf.Max(0, _cards.IndexOf(_mode));
             var mode = GameModeInfo.All[_cards[pos]];
-            if (_nav.Up || _nav.Down)
+            if (QuickJoin.IsBusy)
+            {
+                if (_nav.Confirm || _nav.Back)
+                    QuickJoin.Cancel(); // the card's CANCEL
+                return;
+            }
+            if (_nav.PrevTab || _nav.NextTab)
+                SetOnline(!Online);
+            if (Online)
+                _modeRow = 0; // the server sets the length and the bots
+            else if (_nav.Up || _nav.Down)
             {
                 // rows: 0 the card, 1 TIME (if the mode has options), 2 BOTS (if it has difficulty)
                 var rows = new List<int> { 0 };
@@ -188,6 +225,9 @@ namespace WingingIt.UI
                     _modeRow = 0;
                     if (menuCamera != null)
                         menuCamera.PullBack();
+                    break;
+                case MainHangar:
+                    OpenHangar();
                     break;
                 case MainPilot:
                     OpenPilot();
@@ -230,10 +270,38 @@ namespace WingingIt.UI
                 MenuPilot.Current.Showcase = false;
         }
 
+        /// <summary>HANGAR, on its LOADOUT: the hangar plane wears the highlighted cosmetic; the camera keeps circling it.</summary>
+        void OpenHangar()
+        {
+            _front = Front.Hangar;
+            _hangar.Open(match.SelectedClass);
+        }
+
+        void CloseHangar()
+        {
+            _front = Front.Main;
+            _focus = MainHangar;
+            match.EndSkinPreview();
+        }
+
+        void SetOnline(bool online)
+        {
+            Online = online;
+            QuickJoin.Clear();
+            _modeRow = 0;
+        }
+
         void ConfirmMode()
         {
             if (!GameModeInfo.All[_mode].IsPlayable)
                 return; // in development: the card shows, PLAY doesn't
+            if (Online)
+            {
+                // Online: no map pick or class select here; the server has the map, and the plane is the last one picked.
+                QuickJoin.Clear();
+                QuickJoin.Find(GameModeInfo.All[_mode].Id, match.SelectedClass);
+                return;
+            }
             match.SelectMode(_mode);
             _front = Front.Map;
             _map = match.MapIndex;
@@ -419,20 +487,40 @@ namespace WingingIt.UI
                 match.ChangeClassAtAirfield(index);
         }
 
+        const int ScorePlayAgain = 0, ScoreMenu = 1, ScoreDouble = 2;
+
+        /// <summary>The scoreboard's buttons left to right: PLAY AGAIN, the ad double while it's offered, MAIN MENU.</summary>
+        int[] ScoreboardButtons() =>
+            match.CoinDouble != null && match.CoinDouble.Offered(Profile.RewardedAds.Backend)
+                ? new[] { ScorePlayAgain, ScoreDouble, ScoreMenu }
+                : new[] { ScorePlayAgain, ScoreMenu };
+
         void ScoreboardInput()
         {
-            if (_nav.Left || _nav.Right || _nav.Up || _nav.Down)
-                _focus = 1 - Mathf.Clamp(_focus, 0, 1);
+            var buttons = ScoreboardButtons();
+            int at = Mathf.Max(0, Array.IndexOf(buttons, _focus));
+            _focus = buttons[at];
+            if (_nav.Left || _nav.Up)
+                _focus = buttons[MenuMath.Step(at, -1, buttons.Length)];
+            else if (_nav.Right || _nav.Down)
+                _focus = buttons[MenuMath.Step(at, 1, buttons.Length)];
             if (_nav.Confirm)
-            {
-                if (_focus == 1)
-                    match.ReturnToMainMenu();
-                else
-                    match.PlayAgain();
-            }
+                PressScoreboard(_focus);
             else if (_nav.Back)
                 match.ReturnToMainMenu();
         }
+
+        void PressScoreboard(int button)
+        {
+            switch (button)
+            {
+                case ScoreMenu: match.ReturnToMainMenu(); break;
+                case ScoreDouble: match.CoinDouble?.Watch(Profile.PlayerProfile.Current, Profile.RewardedAds.Backend); break;
+                default: match.PlayAgain(); break;
+            }
+        }
+
+        string DoubleLabel() => match.CoinDouble.ButtonLabel(Profile.RewardedAds.Backend);
 
         void OpenSettings()
         {
@@ -479,6 +567,8 @@ namespace WingingIt.UI
                         DrawMainMenu(width);
                     else if (_front == Front.Pilot)
                         DrawPilot(width);
+                    else if (_front == Front.Hangar)
+                        DrawHangar(width);
                     else if (_front == Front.Map)
                         DrawMaps(width);
                     else
@@ -571,13 +661,17 @@ namespace WingingIt.UI
             _g.Shadowed(new Rect(x, 300f, 700f, 90f), "WINGING IT", _g.Huge, 8f, TextAnchor.MiddleLeft, Color.white, 0.55f);
             _g.Shadowed(new Rect(x + 4f, 392f, 700f, 30f), "ARCADE DOGFIGHTS", _g.Hint, 6f, TextAnchor.MiddleLeft, Alpha(White, 0.8f));
 
-            var panel = new Rect(x, 460f, 420f, 2f * 56f + 40f);
+            var panel = new Rect(x, 460f, 420f, 3f * 56f + 40f);
             _g.Panel(panel, OpenGlow());
             var play = new Rect(panel.x, panel.y + 20f, panel.width, 56f);
             HoverFocus(play, MainPlay, ref _focus);
             if (_g.Button(play, "PLAY", _nav.Glyph("ENTER", "A"), _focus == MainPlay, false, false))
                 ActivateMain(MainPlay);
-            var pilot = new Rect(panel.x, play.yMax, panel.width, 56f);
+            var hangar = new Rect(panel.x, play.yMax, panel.width, 56f);
+            HoverFocus(hangar, MainHangar, ref _focus);
+            if (_g.Button(hangar, "HANGAR", null, _focus == MainHangar, false, true))
+                ActivateMain(MainHangar);
+            var pilot = new Rect(panel.x, hangar.yMax, panel.width, 56f);
             HoverFocus(pilot, MainPilot, ref _focus);
             if (_g.Button(pilot, "PILOT", null, _focus == MainPilot, false, true))
                 ActivateMain(MainPilot);
@@ -598,9 +692,27 @@ namespace WingingIt.UI
                 if (GUI.Button(quit, GUIContent.none, GUIStyle.none))
                     ActivateMain(MainQuit);
             }
+            _g.Shadowed(new Rect(width - 736f, 36f, 700f, 36f), $"LEVEL {Profile.PlayerProfile.Current.Level}  ·  {Profile.PlayerProfile.Current.Coins:#,0} COINS", _g.Item, 3f,
+                TextAnchor.MiddleRight, Alpha(White, 0.85f), 0.9f);
+            if (Profile.FreeGift.IsReady(Profile.PlayerProfile.Current.LastGiftUtcTicks, System.DateTime.UtcNow))
+                _g.Shadowed(new Rect(width - 736f, 98f, 700f, 26f), "FREE GIFT WAITING  ·  HANGAR > PRIZES", _g.Hint, 2f, TextAnchor.MiddleRight,
+                    Alpha(new Color(1f, 0.85f, 0.3f), 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 4f)), 0.9f);
+            string cloud = CloudLabel(Profile.ProfileSync.Current);
+            if (cloud != null)
+                _g.Shadowed(new Rect(width - 436f, 72f, 400f, 24f), cloud, _g.Hint, 2f, TextAnchor.MiddleRight, Alpha(White, 0.5f));
             _g.Shadowed(new Rect(28f, _height - 52f, 400f, 28f), $"V{Application.version}", _g.Hint, 2f, TextAnchor.MiddleLeft, Alpha(White, 0.5f));
             HintStrip(width, "ARROWS  MOVE    ENTER  SELECT", "D-PAD  MOVE    A  SELECT");
         }
+
+        /// <summary>The cloud save's state under the coin count, or null when the game plays from the local save only.</summary>
+        static string CloudLabel(Profile.ProfileSync sync) => sync?.State switch
+        {
+            Profile.ProfileSync.Status.SigningIn => "SIGNING IN…",
+            Profile.ProfileSync.Status.Saving => "SAVING…",
+            Profile.ProfileSync.Status.Synced => "SAVED TO CLOUD",
+            Profile.ProfileSync.Status.Offline => "OFFLINE · SAVED ON THIS DEVICE",
+            _ => null,
+        };
 
         void DrawPilot(float width)
         {
@@ -608,6 +720,12 @@ namespace WingingIt.UI
             var visuals = player != null ? player.GetComponent<PlaneVisuals>() : null;
             if (_pilot.Draw(width, _height, _nav, OpenGlow(), visuals != null ? visuals.TeamColor : Color.white))
                 ClosePilot();
+        }
+
+        void DrawHangar(float width)
+        {
+            if (_hangar.Draw(width, _height, _nav, OpenGlow(), match.Classes))
+                CloseHangar();
         }
 
         /// <summary>A small round glass button holding an icon. True when clicked.</summary>
@@ -641,6 +759,7 @@ namespace WingingIt.UI
         {
             _g.Fill(_bleed, Alpha(Dim, 0.25f));
             _g.Shadowed(new Rect(0f, 110f, width, 60f), "GAME MODE", _g.Title, 8f, TextAnchor.MiddleCenter, Color.white);
+            DrawOnlineToggle(width);
 
             int n = _cards.Count;
             float total = n * CardW + (n - 1) * CardGap;
@@ -676,7 +795,10 @@ namespace WingingIt.UI
 
                 float y = head.yMax + 262f;
                 Fact(card, y, "PLAYERS", mode.Players);
-                if (mode.HasLengthOptions)
+                bool online = Online;
+                if (online)
+                    Fact(card, y + 34f, "BOTS", "FILL EMPTY PLACES");
+                else if (mode.HasLengthOptions)
                 {
                     // TIME: the round lengths as chips, label on the left
                     _g.Tracked(new Rect(card.x + 28f, y + 34f, 90f, 30f), "TIME", _g.Hint, 2.4f, TextAnchor.MiddleLeft, Steel);
@@ -707,7 +829,7 @@ namespace WingingIt.UI
                     Fact(card, y + 34f, "LENGTH", $"{Mathf.FloorToInt(len / 60f)}:{Mathf.RoundToInt(len % 60f):00}");
                 }
 
-                if (mode.HasBotDifficulty)
+                if (mode.HasBotDifficulty && !online)
                 {
                     // BOTS, then the three levels as chips across the card; each mode keeps its own
                     _g.Tracked(new Rect(card.x + 28f, y + 70f, card.width - 56f, 26f), "BOTS", _g.Hint, 2.4f, TextAnchor.MiddleLeft, Steel);
@@ -734,9 +856,24 @@ namespace WingingIt.UI
                 }
 
                 var play = new Rect(card.x, card.yMax - 78f, card.width, 56f);
-                if (!mode.IsPlayable)
+                bool queued = online && selected && QuickJoin.Current != QuickJoin.State.Idle;
+                if (queued)
+                {
+                    // FINDING MATCH… (or why it stopped) over the card's button, which cancels
+                    _g.Tracked(new Rect(card.x + 28f, play.y - 40f, card.width - 56f, 32f), QuickJoin.Status, _g.Hint, 2f,
+                        TextAnchor.MiddleCenter, QuickJoin.Current == QuickJoin.State.Failed ? new Color(1f, 0.82f, 0.3f) : Color.white);
+                    bool busy = QuickJoin.IsBusy;
+                    if (_g.Button(play, busy ? "CANCEL" : "TRY AGAIN", _nav.Glyph(busy ? "ESC" : "ENTER", busy ? "B" : "A"), true, false, true))
+                    {
+                        if (busy)
+                            QuickJoin.Cancel();
+                        else
+                            ConfirmMode();
+                    }
+                }
+                else if (!mode.IsPlayable)
                     _g.Button(play, "IN DEVELOPMENT", null, false, true, true, TextAnchor.MiddleCenter);
-                else if (_g.Button(play, "PLAY", _nav.Glyph("ENTER", "A"), selected && _modeRow == 0, false, true))
+                else if (_g.Button(play, online ? "FIND MATCH" : "PLAY", _nav.Glyph("ENTER", "A"), selected && _modeRow == 0, false, true))
                 {
                     _mode = i;
                     ConfirmMode();
@@ -752,9 +889,27 @@ namespace WingingIt.UI
                 BackToMain();
             GUI.matrix = old;
             if (n == 1)
-                HintStrip(width, "ARROWS  BOTS    ENTER  PLAY    ESC  BACK", "D-PAD  BOTS    A  PLAY    B  BACK");
+                HintStrip(width, "Q / E  ONLINE    ARROWS  BOTS    ENTER  PLAY    ESC  BACK", "LB / RB  ONLINE    D-PAD  BOTS    A  PLAY    B  BACK");
             else
-                HintStrip(width, "LEFT / RIGHT  MODE    UP / DOWN  TIME / BOTS    ENTER  PLAY    ESC  BACK", "D-PAD  MODE / TIME / BOTS    A  PLAY    B  BACK");
+                HintStrip(width, "Q / E  ONLINE    LEFT / RIGHT  MODE    UP / DOWN  TIME / BOTS    ENTER  PLAY    ESC  BACK", "LB / RB  ONLINE    D-PAD  MODE / TIME / BOTS    A  PLAY    B  BACK");
+        }
+
+        /// <summary>OFFLINE / ONLINE under the title: Q / E (LB / RB) or a click switches.</summary>
+        void DrawOnlineToggle(float width)
+        {
+            string[] labels = { "OFFLINE", "ONLINE" };
+            float w = 170f, x = width / 2f - w;
+            for (int k = 0; k < 2; k++)
+            {
+                var chip = new Rect(x + k * w + 4f, 176f, w - 8f, 38f);
+                bool on = Online == (k == 1);
+                if (on)
+                    _g.RoundFill(chip, 6f, Alpha(Color.white, 0.14f));
+                _g.RoundStroke(chip, 6f, 1f, Alpha(Color.white, on ? 0.6f : 0.12f));
+                _g.Tracked(chip, labels[k], _g.Hint, 2f, TextAnchor.MiddleCenter, on ? Color.white : Alpha(White, 0.6f));
+                if (GUI.Button(chip, GUIContent.none, GUIStyle.none) && !QuickJoin.IsBusy)
+                    SetOnline(k == 1);
+            }
         }
 
         // ---------- Map select ----------
@@ -1248,6 +1403,8 @@ namespace WingingIt.UI
 
         void DrawCountdown(float width)
         {
+            if (match.InIntro)
+                return; // the flyover plays clean, then the 3-2-1
             int n = Mathf.CeilToInt(match.TimeLeft);
             var big = new Rect(0f, _height * 0.33f, width, 190f);
             string text = n > 0 ? n.ToString() : "GO";
@@ -1363,15 +1520,92 @@ namespace WingingIt.UI
             _g.Tracked(new Rect(panel.x, panel.y + 100f, panel.width, 44f), line.ToUpperInvariant(), _g.Numeral, 3f, TextAnchor.MiddleCenter, Color.white);
             DrawPilotTables(panel, panel.y + 170f);
 
-            var again = new Rect(panel.x + panel.width / 2f - 400f, panel.yMax - 112f, 380f, 56f);
-            var menu = new Rect(panel.x + panel.width / 2f + 20f, panel.yMax - 112f, 380f, 56f);
-            HoverFocus(again, 0, ref _focus);
-            HoverFocus(menu, 1, ref _focus);
-            if (_g.Button(again, "PLAY AGAIN", _nav.Glyph("ENTER", "A"), _focus != 1, false, false, TextAnchor.MiddleCenter))
-                match.PlayAgain();
-            if (_g.Button(menu, "MAIN MENU", _nav.Glyph("ESC", "B"), _focus == 1, false, false, TextAnchor.MiddleCenter))
-                match.ReturnToMainMenu();
-            _g.Foot(panel, match.Mode.WinRule, "");
+            var buttons = ScoreboardButtons();
+            const float buttonGap = 20f;
+            float buttonW = buttons.Length == 3 ? 340f : 380f;
+            float buttonX = panel.center.x - (buttons.Length * buttonW + (buttons.Length - 1) * buttonGap) / 2f;
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                int b = buttons[i];
+                var r = new Rect(buttonX + i * (buttonW + buttonGap), panel.yMax - 112f, buttonW, 56f);
+                HoverFocus(r, b, ref _focus);
+                bool focused = b == _focus || (b == ScorePlayAgain && Array.IndexOf(buttons, _focus) < 0);
+                string label = b switch { ScoreMenu => "MAIN MENU", ScoreDouble => DoubleLabel(), _ => "PLAY AGAIN" };
+                string glyph = b switch { ScoreMenu => _nav.Glyph("ESC", "B"), ScoreDouble => null, _ => _nav.Glyph("ENTER", "A") };
+                bool dim = b == ScoreDouble && !match.CoinDouble.CanWatch(Profile.RewardedAds.Backend);
+                if (_g.Button(r, label, glyph, focused, dim, false, TextAnchor.MiddleCenter))
+                    PressScoreboard(b);
+            }
+            if (match.Payout is { } payout)
+                DrawCoinBreakdown(panel, panel.y + 580f, payout, winner);
+            if (match.Xp is { } xp)
+                DrawXpBar(new Rect(panel.x + 36f, panel.y + 714f, panel.width - 72f, 22f), xp);
+            string unlocked = match.UnlockedSkin != null ? $"NEW SKIN: {match.UnlockedSkin.displayName.ToUpperInvariant()}" : "";
+            _g.Foot(panel, match.Mode.WinRule, unlocked);
+        }
+
+        /// <summary>
+        /// The coins this match paid, as a sum across the scoreboard under the pilot tables: MATCH + SCORE + WIN BONUS =
+        /// TOTAL, each with a caption (the player's points under SCORE, the coin balance under TOTAL).
+        /// </summary>
+        void DrawCoinBreakdown(Rect panel, float top, Profile.CoinPayout payout, int winner)
+        {
+            _g.Fill(new Rect(panel.x + 36f, top - 12f, panel.width - 72f, 1f), Alpha(Color.white, 0.1f));
+            int points = match.Score.Get(match.Player)?.Points ?? 0;
+            string winCaption = payout.Win > 0 ? "VICTORY" : winner == MatchScore.Draw ? "DRAW" : "NO WIN";
+            var offer = match.CoinDouble;
+            bool doubled = offer != null && offer.Current == Profile.DoubleCoinsOffer.State.Doubled;
+            int sum = offer != null ? offer.Total : payout.Total;
+            (string label, int coins, string caption)[] cells =
+            {
+                ("MATCH", payout.Base, "FINISHED"),
+                ("SCORE", payout.Score, $"{Mathf.Max(0, points):#,0} PTS"),
+                ("WIN BONUS", payout.Win, winCaption),
+                (doubled ? "COINS ×2" : "COINS", sum, $"{(doubled ? "AD DOUBLED · " : "")}{Profile.PlayerProfile.Current.Coins:#,0} NOW"),
+            };
+            const float cellW = 180f, gap = 52f;
+            float x = panel.center.x - (cells.Length * cellW + (cells.Length - 1) * gap) / 2f;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                var (label, coins, caption) = cells[i];
+                bool total = i == cells.Length - 1;
+                var cell = new Rect(x + i * (cellW + gap), top, cellW, 120f);
+                if (total)
+                    _g.Lit(cell, 1f, true);
+                _g.Tracked(new Rect(cell.x, cell.y + 10f, cellW, 24f), label, _g.Hint, 3f, TextAnchor.MiddleCenter, total ? White : Steel);
+                var value = coins > 0 || total ? Color.white : Alpha(White, 0.35f);
+                _g.Tracked(new Rect(cell.x, cell.y + 36f, cellW, 48f), $"+{coins:#,0}", _g.Numeral, 0f, TextAnchor.MiddleCenter, value, 0.9f);
+                _g.Tracked(new Rect(cell.x, cell.y + 86f, cellW, 24f), caption, _g.Hint, 1.8f, TextAnchor.MiddleCenter, Alpha(Steel, 0.85f));
+                if (i > 0)
+                    _g.Tracked(new Rect(cell.x - gap, cell.y + 36f, gap, 48f), total ? "=" : "+", _g.Numeral, 0f, TextAnchor.MiddleCenter,
+                        Alpha(Steel, 0.7f), 0.7f);
+            }
+        }
+
+        /// <summary>
+        /// The player's level and the XP this match gave, as one row under the coin sum: LEVEL n on the left (LEVEL UP n
+        /// and the level-up coins when it brought one), a bar through the level the player is now in, and +XP · into / of
+        /// on the right.
+        /// </summary>
+        void DrawXpBar(Rect row, Profile.XpAward xp)
+        {
+            var rates = Profile.LevelRates.Current;
+            var (into, of) = rates.Progress(Profile.PlayerProfile.Current.Xp);
+            bool up = xp.LevelsGained > 0;
+            const float labelW = 300f;
+            string level = up ? $"LEVEL UP  {xp.LevelAfter}  ·  +{xp.LevelCoins:#,0} COINS" : $"LEVEL {xp.LevelAfter}";
+            _g.Tracked(new Rect(row.x, row.y, labelW, row.height), level, _g.Hint, 2.4f, TextAnchor.MiddleLeft, up ? Color.white : Steel);
+            _g.Tracked(new Rect(row.xMax - labelW, row.y, labelW, row.height), $"+{xp.Total:#,0} XP  ·  {into:#,0} / {of:#,0}", _g.Hint, 2f,
+                TextAnchor.MiddleRight, Steel);
+            var track = new Rect(row.x + labelW + 16f, row.center.y - 3f, row.width - 2f * (labelW + 16f), 6f);
+            _g.Fill(track, Alpha(White, 0.12f));
+            // this match's share of the bar in white, what was there before in steel (all of it new after a level-up)
+            float now = of > 0 ? Mathf.Clamp01((float)into / of) : 0f;
+            float before = up ? 0f : Mathf.Clamp01((float)(into - xp.Total) / Mathf.Max(1f, of));
+            if (before > 0f)
+                _g.Fill(new Rect(track.x, track.y, track.width * before, track.height), Alpha(Steel, 0.9f));
+            if (now > before)
+                _g.Fill(new Rect(track.x + track.width * before, track.y, track.width * (now - before), track.height), Color.white);
         }
 
         /// <summary>

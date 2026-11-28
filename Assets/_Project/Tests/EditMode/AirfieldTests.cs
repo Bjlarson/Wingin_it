@@ -59,7 +59,7 @@ namespace WingingIt.Tests
         }
 
         [Test]
-        public void RunwaySpawnSlots_FileUpBesideTheRunway_FromTheRunwaySpawn()
+        public void RunwaySpawnSlots_FileUpTheRunwayCentreline_FromTheRunwaySpawn()
         {
             var spawn = new GameObject("Runway Spawn").transform;
             spawn.SetParent(_root.transform, false);
@@ -70,8 +70,8 @@ namespace WingingIt.Tests
             {
                 Pose pose = _airfield.RunwaySpawnSlot(slot);
                 Vector3 local = _root.transform.InverseTransformPoint(pose.position);
-                Assert.IsFalse(_airfield.IsOverRunway(pose.position), $"slot {slot} is off the runway");
-                Assert.That(local.x, Is.EqualTo(-20f - Airfield.RunwayHoldOffset).Within(0.01f), $"slot {slot} is just off the left edge");
+                Assert.IsTrue(_airfield.IsOverRunway(pose.position), $"slot {slot} is on the runway");
+                Assert.That(local.x, Is.EqualTo(0f).Within(0.01f), $"slot {slot} is on the centreline");
                 Assert.That(local.z, Is.EqualTo(-270f + slot * Airfield.RunwaySlotSpacing).Within(0.01f), $"slot {slot} is further down");
                 Assert.That(Vector3.Angle(pose.forward, _airfield.RunwayDirection), Is.LessThan(0.01f), $"slot {slot} faces down it");
             }

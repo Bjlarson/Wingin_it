@@ -93,6 +93,17 @@ namespace WingingIt.World
 
         // ------------------------------------------------------------------ pure math
 
+        /// <summary><see cref="IsHidden(Vector3)"/> for one bank's puffs alone (offset by <paramref name="origin"/>).</summary>
+        public static bool IsHidden(IReadOnlyList<CloudPuff> puffs, Vector3 origin, Vector3 point)
+        {
+            if (Immersion(puffs, origin, point) <= 0f)
+                return false;
+            foreach (var dir in HiddenProbeDirections)
+                if (ChordLength(puffs, origin, point, point + dir * HiddenProbeRange) < BlockDepth)
+                    return false;
+            return true;
+        }
+
         /// <summary>
         /// Length (m) of the segment inside the union of <paramref name="puffs"/> (offset by <paramref name="origin"/>).
         /// Overlapping puffs aren't counted twice.

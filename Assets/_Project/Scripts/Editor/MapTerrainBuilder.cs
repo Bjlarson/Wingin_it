@@ -224,18 +224,25 @@ namespace WingingIt.Editor
             return MapBoundaryBuilder.Build(parent, map.boundaryRadius, map.ceiling, buoys, MarkerModels.Load());
         }
 
-        /// <summary>The map's heightmap with a flat pad cut under each of its layout's airfields, or null when it has none.</summary>
-        public static Heightmap LoadGround(MapDefinition map)
+        /// <summary>
+        /// The map's heightmap with a flat pad cut under each of its layout's land airfields (a carrier's sea is left as
+        /// it is) and, unless <paramref name="carveWater"/> is false, its streams and lakes cut in (<see cref="MapWaterways"/>);
+        /// null when it has none.
+        /// </summary>
+        public static Heightmap LoadGround(MapDefinition map, bool carveWater = true)
         {
             var heightmap = map.LoadHeightmap();
-            if (heightmap != null)
-                FlattenPads(map, heightmap);
+            if (heightmap == null)
+                return null;
+            FlattenPads(map, heightmap);
+            if (carveWater)
+                MapWaterways.For(map, heightmap)?.Carve(map, heightmap);
             return heightmap;
         }
 
         /// <summary>
-        /// Levels the ground under each airfield to its runway's elevation: flat across <see cref="PadHalfSize"/> in the
-        /// field's frame, easing back into the land over <see cref="PadBlend"/> m.
+        /// Levels the ground under each land airfield to its runway's elevation: flat across <see cref="PadHalfSize"/> in
+        /// the field's frame, easing back into the land over <see cref="PadBlend"/> m. Carriers float: no pad.
         /// </summary>
         static void FlattenPads(MapDefinition map, Heightmap heightmap)
         {
@@ -244,6 +251,8 @@ namespace WingingIt.Editor
             float reach = PadHalfSize.magnitude + PadBlend;
             foreach (var field in map.layout.airfields)
             {
+                if (field.carrier)
+                    continue;
                 float target = map.ToValue(field.elevation);
                 int ix0 = Mathf.Max(0, Mathf.FloorToInt((field.position.x - reach) / cell + (res - 1) * 0.5f));
                 int ix1 = Mathf.Min(res - 1, Mathf.CeilToInt((field.position.x + reach) / cell + (res - 1) * 0.5f));
@@ -268,11 +277,11 @@ namespace WingingIt.Editor
             return Vector2.Max(new Vector2(Mathf.Abs(l.x), Mathf.Abs(l.z)) - PadHalfSize, Vector2.zero).magnitude;
         }
 
-        /// <summary>True on or next to (within <see cref="PadClearing"/> m of) any of the map's airfield pads.</summary>
+        /// <summary>True on or next to (within <see cref="PadClearing"/> m of) any of the map's land airfield pads.</summary>
         static bool NearPad(MapDefinition map, float x, float z)
         {
             foreach (var field in map.layout.airfields)
-                if (PadOutside(field, new Vector2(x, z)) < PadClearing)
+                if (!field.carrier && PadOutside(field, new Vector2(x, z)) < PadClearing)
                     return true;
             return false;
         }

@@ -363,6 +363,8 @@ def build():
     for side in (-1, 1):
         model.mark("WingHitbox" + ("Right" if side > 0 else "Left"),
                    (side * WING_R[0], wing_y(WING_R[0]) + 0.02, (le + te) * 0.5))
+    model.nose_art = (1.6, 0.0, 0.8)  # under the cabin glass, ahead of the exhausts' line
+    model.skin_layout()
     model.export(FBX_PATH, BLEND_PATH)
 
 

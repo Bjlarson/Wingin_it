@@ -267,5 +267,54 @@ namespace WingingIt.Tests
             mode.Board.Get(1).Owner = West;
             StringAssert.EndsWith("FIELDS 2 – 0", mode.ResultLine(score, t => t == West ? "WEST" : "EAST"));
         }
+    
+
+        [Test]
+        public void Teams_HasOneMiddleField_ThatPays5Every5Seconds_AndNeverWinsByItself()
+        {
+            var teams = new TeamsMode();
+            var mode = teams.CaptureFields;
+            Assert.IsNotNull(mode);
+            Assert.IsTrue(mode.MiddleFieldOnly);
+            mode.SetFields(1);
+            var score = teams.CreateScore(2);
+            score.Register(_west, "w1", West);
+            mode.Board.Get(0).Owner = West;
+            for (int i = 0; i < 49; i++)
+                teams.Tick(score, 0.1f);
+            Assert.AreEqual(0, score.TeamScore(West), "nothing before the first 5 s");
+            for (int i = 0; i < 2; i++)
+                teams.Tick(score, 0.1f);
+            Assert.AreEqual(5, score.TeamScore(West));
+            for (int i = 0; i < 600; i++)
+                teams.Tick(score, 0.1f);
+            Assert.AreEqual(West, mode.HoldingAll);
+            Assert.IsNull(teams.EarlyWinner(score), "holding Central for a minute doesn't end a Teams match");
+            Assert.IsNull(mode.EarlyWinner(score));
+        }
+
+        [Test]
+        public void TeamsScoringInsideOtherModes_HasNoMiddleField()
+        {
+            var domination = new DominationMode();
+            Assert.AreSame(domination, domination.CaptureFields);
+            Assert.IsNull(new BannerMode().CaptureFields);
+            Assert.IsNull(new TeamsMode { CaptureMiddleField = false }.CaptureFields);
+        }
+
+        [Test]
+        public void MiddleField_IsTheOneNearestHalfwayBetweenTheHomes_IgnoringHeight()
+        {
+            var west = new UnityEngine.Vector3(-2000f, 10f, 0f);
+            var east = new UnityEngine.Vector3(2000f, 10f, 0f);
+            var fields = new[]
+            {
+                new UnityEngine.Vector3(-900f, 10f, -1500f),
+                new UnityEngine.Vector3(100f, 400f, -700f),
+                new UnityEngine.Vector3(900f, 10f, -1500f),
+            };
+            Assert.AreEqual(1, DominationWorld.MiddleField(fields, west, east), "height doesn't push the plateau field away");
+            Assert.AreEqual(-1, DominationWorld.MiddleField(new UnityEngine.Vector3[0], west, east));
+        }
     }
 }

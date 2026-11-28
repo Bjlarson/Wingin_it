@@ -331,6 +331,7 @@ namespace WingingIt.UI
                     rows.Add(Slider("FIELD OF VIEW", () => D.fieldOfView, v => S.Set(s => s.fieldOfView = v),
                         GameSettings.MinFov, GameSettings.MaxFov, 1f, v => $"{v:0}°"));
                     rows.Add(Toggle("SPEED FOV EFFECT", () => D.speedFov, v => S.Set(s => s.speedFov = v)));
+                    rows.Add(Toggle("SPEED LINES", () => D.speedLines, v => S.Set(s => s.speedLines = v)));
                     rows.Add(Toggle("HDR", () => D.hdr, v => S.Set(s => s.hdr = v)));
                     rows.Add(Toggle("SHOW FRAME RATE", () => D.showFps, v => S.Set(s => s.showFps = v)));
                     break;
@@ -350,13 +351,14 @@ namespace WingingIt.UI
                     rows.Add(Percent("DAMAGE SCREEN EFFECTS", () => D.damageEffects, v => S.Set(s => s.damageEffects = v)));
                     rows.Add(Toggle("REDUCE FLASHING", () => D.reduceFlashing, v => S.Set(s => s.reduceFlashing = v)));
                     rows.Add(Choice("TEAM COLORS", new[] { "DEFAULT", "HIGH CONTRAST" }, () => (int)D.teamColors, i => S.Set(s => s.teamColors = (TeamColorMode)i)));
+                    rows.Add(Choice("OTHER PILOTS' SKINS", new[] { "AUTO", "SHOW", "HIDE" }, () => (int)D.otherSkins, i => S.Set(s => s.otherSkins = (OtherSkinsMode)i)));
                     rows.Add(Choice("MINIMAP", new[] { "NORTH UP", "HEADING UP" }, () => D.minimapHeadingUp ? 1 : 0, i => S.Set(s => s.minimapHeadingUp = i == 1)));
                     if (Debug.isDebugBuild)
                     {
                         rows.Add(Toggle("DEVELOPER TOOLS", () => D.devTools, v => S.Set(s => s.devTools = v)));
                         // Playtest A/B: applies from each plane's next spawn; the dev panel shows the average time to kill.
                         rows.Add(Slider("COMBAT TEST: PLANE HP", () => D.combatHealth, v => S.Set(s => s.combatHealth = v),
-                            GameSettings.MinCombatHealth, 1f, 0.05f, v => $"{v * 100f:0}%"));
+                            GameSettings.MinCombatHealth, GameSettings.MaxCombatHealth, 0.05f, v => $"{v * 100f:0}%"));
                         rows.Add(Toggle("COMBAT TEST: BIG HITBOXES", () => D.combatBigHitboxes, v => S.Set(s => s.combatBigHitboxes = v)));
                     }
                     break;

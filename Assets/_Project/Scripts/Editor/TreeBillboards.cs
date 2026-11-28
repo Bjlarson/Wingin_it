@@ -25,8 +25,15 @@ namespace WingingIt.Editor
         public const float BillboardHeight = 0.03f;
 
         /// <summary>
+        /// Share of a tree's LOD cut-off distance where its billboard starts fading out (TreeBillboard.shader's
+        /// TREE_FADE_START). The cut-off is pushed out by its inverse, so the fade starts where the old hard cut was.
+        /// </summary>
+        public const float FadeStart = 0.8f;
+
+        /// <summary>
         /// Gives <paramref name="go"/> (a prop's mesh and materials at its root) a billboard child and the LOD group that
-        /// swaps to it, culling it below <paramref name="cullHeight"/>.
+        /// cross-fades to it. It's culled below <paramref name="cullHeight"/> × <see cref="FadeStart"/> of the screen
+        /// (a quarter further off), and the billboard dissolves out short of that at its own point (TreeBillboard.shader).
         /// </summary>
         public static void Add(GameObject go, string pack, float cullHeight)
         {
@@ -46,9 +53,17 @@ namespace WingingIt.Editor
             group.SetLODs(new[]
             {
                 new LOD(BillboardHeight, new Renderer[] { renderer }),
-                new LOD(cullHeight, new Renderer[] { far }),
+                new LOD(cullHeight * FadeStart, new Renderer[] { far }),
             });
+            // The swap dissolves over a moment (URP's dithered cross-fade) instead of popping; trees of different
+            // sizes already swap at different distances, so the ring it happens on is a loose one.
+            group.fadeMode = LODFadeMode.CrossFade;
+            group.animateCrossFading = true;
             group.RecalculateBounds();
+            // The shader works out the same cut-off distance (this over the screen share, times scale, LOD bias and
+            // the camera's zoom), so it can fade the tree out before the group culls it.
+            material.SetFloat("_CullReach", group.size / (cullHeight * FadeStart));
+            EditorUtility.SetDirty(material);
         }
 
         /// <summary>

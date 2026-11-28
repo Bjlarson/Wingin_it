@@ -114,7 +114,7 @@ namespace WingingIt.Editor
                     s.pitchRate = 85f; s.rollRate = 190f; s.yawRate = 35f; s.bankTurnRate = 50f; s.responsiveness = 6f;
                     s.grip = 4f; s.stallSpeed = 32f;
                     s.boostMultiplier = 1.5f; s.boostAcceleration = 45f; s.boostDuration = 3f; s.boostRechargeTime = 6f;
-                }, (body: 100f, wing: 45f, hStab: 30f, vStab: 30f, engine: 50f)),
+                }, (body: 75f, wing: 33.75f, hStab: 22.5f, vStab: 22.5f, engine: 37.5f)),
                 StatsAsset("Interceptor", s =>
                 {
                     s.bodyColor = new Color(0.90f, 0.32f, 0.25f);
@@ -123,7 +123,7 @@ namespace WingingIt.Editor
                     s.pitchRate = 70f; s.rollRate = 230f; s.yawRate = 30f; s.bankTurnRate = 42f; s.responsiveness = 7f;
                     s.grip = 3.2f; s.stallSpeed = 40f;
                     s.boostMultiplier = 1.6f; s.boostAcceleration = 60f; s.boostDuration = 3.5f; s.boostRechargeTime = 7f;
-                }, (body: 75f, wing: 34f, hStab: 22f, vStab: 22f, engine: 38f)),
+                }, (body: 56.25f, wing: 25.5f, hStab: 16.5f, vStab: 16.5f, engine: 28.5f)),
                 StatsAsset("Heavy Fighter", s =>
                 {
                     s.bodyColor = new Color(0.47f, 0.56f, 0.32f);
@@ -132,7 +132,7 @@ namespace WingingIt.Editor
                     s.pitchRate = 55f; s.rollRate = 110f; s.yawRate = 25f; s.bankTurnRate = 36f; s.responsiveness = 3.5f;
                     s.autoLevelRoll = 1.8f; s.gravityInfluence = 18f; s.grip = 3f; s.stallSpeed = 28f;
                     s.boostMultiplier = 1.35f; s.boostAcceleration = 30f; s.boostDuration = 2.5f; s.boostRechargeTime = 7f;
-                }, (body: 160f, wing: 70f, hStab: 45f, vStab: 45f, engine: 80f)),
+                }, (body: 120f, wing: 52.5f, hStab: 33.75f, vStab: 33.75f, engine: 60f)),
                 StatsAsset("Support", s =>
                 {
                     s.bodyColor = new Color(0.95f, 0.80f, 0.30f);
@@ -141,7 +141,7 @@ namespace WingingIt.Editor
                     s.pitchRate = 78f; s.rollRate = 170f; s.yawRate = 35f; s.bankTurnRate = 48f; s.responsiveness = 5.5f;
                     s.grip = 4f; s.stallSpeed = 30f;
                     s.boostMultiplier = 1.4f; s.boostAcceleration = 40f; s.boostDuration = 3f; s.boostRechargeTime = 6f;
-                }, (body: 110f, wing: 45f, hStab: 30f, vStab: 30f, engine: 55f)),
+                }, (body: 82.5f, wing: 33.75f, hStab: 22.5f, vStab: 22.5f, engine: 41.25f)),
             };
 
             // Per-class loadouts (aircraft-classes.md), enforced on every build.
@@ -548,6 +548,8 @@ namespace WingingIt.Editor
             SetArray(visuals, "rails", mounts.Rails);
             SetArray(visuals, "wingHitboxes", mounts.WingHitboxes);
             SetField(visuals, "teamMaterial", materials.Team);
+            SetField(visuals, "skinMaterial", materials.Skin);
+            ClassModels.FillSkinTextures(name => AssetDatabase.LoadAssetAtPath<FlightStats>($"{StatsFolder}/{name}.asset"));
             var so = new SerializedObject(visuals);
             var prop = so.FindProperty("classModels");
             prop.arraySize = models.Count;
@@ -1037,7 +1039,8 @@ namespace WingingIt.Editor
         /// A sandbagged twin-barrel AA turret. With the airfield pack its head only turns, the cradle in it tilts and the
         /// barrels recoil; the greybox head does both turns. Returns its head (the part that turns).
         /// </summary>
-        static Transform AAGunTurret(Transform parent, string name, Vector3 localPos, AAStats stats, Materials m, AirfieldModels models)
+        internal static Transform AAGunTurret(Transform parent, string name, Vector3 localPos, AAStats stats, Materials m, AirfieldModels models,
+            PackModels baseModels = null, string baseName = "AAGunBase")
         {
             var root = new GameObject(name).transform;
             root.SetParent(parent, false);
@@ -1046,7 +1049,7 @@ namespace WingingIt.Editor
             AAGun gun;
             if (models != null)
             {
-                models.Child("AAGunBase", root, Vector3.zero);
+                (baseModels ?? models).Child(baseName, root, Vector3.zero); // the airfield's sandbag ring, or a carrier's sponson
                 foreach (var (center, size) in new[] { (new Vector3(0f, 0.8f, 0f), new Vector3(8.4f, 1.6f, 8.4f)), (new Vector3(0f, 1.8f, 0f), new Vector3(1.6f, 1.6f, 1.6f)) })
                 {
                     var box = root.gameObject.AddComponent<BoxCollider>();
@@ -1461,7 +1464,12 @@ namespace WingingIt.Editor
 
         // ------------------------------------------------------------------ touch controls
 
-        static void BuildTouchControls(PlayerFlightInput input, ClassSwitcher switcher, GameObject planeGo)
+        /// <summary>
+        /// The on-screen stick and buttons. With no <paramref name="planeGo"/> (a scene whose plane comes later, the
+        /// network match's) they're left for <see cref="TouchControlsUI.Configure"/>, and with no
+        /// <paramref name="switcher"/> there's no CLASS button.
+        /// </summary>
+        internal static TouchControlsUI BuildTouchControls(PlayerFlightInput input, ClassSwitcher switcher, GameObject planeGo)
         {
             var eventSystem = new GameObject("EventSystem");
             eventSystem.AddComponent<UnityEngine.EventSystems.EventSystem>();
@@ -1511,32 +1519,39 @@ namespace WingingIt.Editor
             var throttleDown = TouchButton("Thr -", controls.transform, knob, new Vector2(-80f, 510f), 110f, new Color(1f, 1f, 1f, 0.35f), "<Gamepad>/buttonWest");
 
             // Top-right: prototype class switch
-            var classBtn = UiImage("Class", controls.transform, null, new Color(0f, 0f, 0f, 0.4f),
-                new Vector2(1f, 1f), new Vector2(-110f, -230f), new Vector2(180f, 70f));
-            Label(classBtn.transform, "CLASS");
-            var button = classBtn.gameObject.AddComponent<Button>();
-            UnityEventTools.AddPersistentListener(button.onClick, switcher.CycleClass);
+            if (switcher != null)
+            {
+                var classBtn = UiImage("Class", controls.transform, null, new Color(0f, 0f, 0f, 0.4f),
+                    new Vector2(1f, 1f), new Vector2(-110f, -230f), new Vector2(180f, 70f));
+                Label(classBtn.transform, "CLASS");
+                var button = classBtn.gameObject.AddComponent<Button>();
+                UnityEventTools.AddPersistentListener(button.onClick, switcher.CycleClass);
+            }
 
             var touchUi = canvasGo.AddComponent<TouchControlsUI>();
             SetField(touchUi, "controlsRoot", controls);
             SetField(touchUi, "player", input);
-            // Weapon buttons only show for the weapons the current class carries (and not with weapons off).
-            SetField(touchUi, "guns", planeGo.GetComponent<PlaneGuns>());
-            SetField(touchUi, "fireButton", fireButton);
-            SetField(touchUi, "rockets", planeGo.GetComponent<PlaneRockets>());
-            SetField(touchUi, "rocketsButton", rocketsButton);
-            SetField(touchUi, "missiles", planeGo.GetComponent<PlaneMissiles>());
-            SetField(touchUi, "missileButton", missileButton);
-            SetField(touchUi, "bombs", planeGo.GetComponent<PlaneBombs>());
-            SetField(touchUi, "bombButton", bombButton);
-            // Boost and the ability hide when the match switches them off (Ram Royale).
-            SetField(touchUi, "ability", planeGo.GetComponent<PlaneAbility>());
-            SetField(touchUi, "abilityButton", abilityButton);
+            // Boost, eject and the throttle are there whatever the plane; the weapon buttons need one to look at.
             SetField(touchUi, "boostButton", boostButton);
-            SetField(touchUi, "ejection", planeGo.GetComponent<PlaneEjection>());
             SetField(touchUi, "ejectButton", ejectButton);
             SetArray(touchUi, "throttleButtons", new[] { throttleUp, throttleDown });
+            SetField(touchUi, "fireButton", fireButton);
+            SetField(touchUi, "rocketsButton", rocketsButton);
+            SetField(touchUi, "missileButton", missileButton);
+            SetField(touchUi, "bombButton", bombButton);
+            SetField(touchUi, "abilityButton", abilityButton);
             controls.SetActive(false);
+            if (planeGo == null)
+                return touchUi;
+            // Weapon buttons only show for the weapons the current class carries (and not with weapons off).
+            SetField(touchUi, "guns", planeGo.GetComponent<PlaneGuns>());
+            SetField(touchUi, "rockets", planeGo.GetComponent<PlaneRockets>());
+            SetField(touchUi, "missiles", planeGo.GetComponent<PlaneMissiles>());
+            SetField(touchUi, "bombs", planeGo.GetComponent<PlaneBombs>());
+            // Boost and the ability hide when the match switches them off (Ram Royale).
+            SetField(touchUi, "ability", planeGo.GetComponent<PlaneAbility>());
+            SetField(touchUi, "ejection", planeGo.GetComponent<PlaneEjection>());
+            return touchUi;
         }
 
         static GameObject TouchButton(string name, Transform parent, Sprite sprite, Vector2 pos, float size, Color color, string controlPath,

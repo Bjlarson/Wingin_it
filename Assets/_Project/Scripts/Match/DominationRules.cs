@@ -77,6 +77,8 @@ namespace WingingIt.Match
         public int MaxCapturers = 3;
         /// <summary>How many times slower a capture is while the owner's tower stands.</summary>
         public float TowerSlowdown = 3f;
+        /// <summary>Seconds for a full capture's progress to drain away with nobody capturing; 0 = <see cref="CaptureTime"/>.</summary>
+        public float DrainTime;
 
         public FieldBoard(int fieldCount)
         {
@@ -134,7 +136,7 @@ namespace WingingIt.Match
                 if (capturer < 0)
                 {
                     // Nobody capturing (empty, or only the owner's planes): the progress drains away.
-                    f.Progress -= dt / Mathf.Max(CaptureTime, 0.0001f);
+                    f.Progress -= dt / Mathf.Max(DrainTime > 0f ? DrainTime : CaptureTime, 0.0001f);
                     if (f.Progress <= 0f)
                     {
                         f.Progress = 0f;

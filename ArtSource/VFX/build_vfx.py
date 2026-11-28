@@ -17,18 +17,31 @@ these meshes, so each is a single material (one submesh) on the palette:
                             vertical axis only, or the baked tones turn over.
     ChunkA, ChunkB          debris chips (a faceted rock, a bent plate), ~0.5 m, neutral ramp, tinted per use
     Spark                   a white-hot shard 1 m long down +Z; particles align it to their velocity
+    Streak                  a thin white needle 1 m long down +Z: the camera's speed lines (velocity-aligned)
     Sparkle                 a four-point star facing -Z, 1 m across (billboarded)
     Ring                    a flat shock ring in the XZ plane, 1 m across
     SplashCrown             a jagged water crown, 1 m across, base at y = 0
     Boom                    "BOOM!" in the game's display font on a jagged burst, with an ink outline, facing -Z
     Wrench                  a chunky wrench icon with an ink outline, facing -Z (repair sparkles)
+    ConfettiA, ConfettiB    paper confetti (a card, a slanted strip), ~1 m long, thin, neutral ramp: tinted per piece
+    Star                    a fat five-point star, 1 m across, pure white both sides (tinted per firework star)
+    Pop, Poof               "POP!" on a pink burst and "POOF!" on a white cloud, inked, facing -Z (the cosmetic blasts' Boom)
+    Pow, Bang               "POW!" on a red burst and "BANG!" on a yellow one, inked, facing -Z: with Boom and Pop, the
+                            words the default cartoon blast picks from at random
+    Kapow, Zap, Fwump       "KAPOW!" on a double red-and-yellow burst, "ZAP!" on a blue spark, "FWUMP!" on a white
+                            pillow: the Kapow, Zap and Pillow Fight blasts' words
+    ToonPuffA, ToonPuffB    fat cartoon cloud puffs WITH an ink outline, ~1 m across, white cloud ramp: the default blast's
+                            clouds (tinted white, or the team colour)
+    Bolt                    a zigzag lightning bolt 1 m tall, yellow, inked, facing -Z (billboarded, rolled at random)
+    Feather                 a flat white feather with a grey quill, 1 m long down +Y, thin, no outline
 
 Two more are ordinary mesh renderers on the shared materials:
 
     ShieldBubble            a faceted geodesic bubble, 1 m across, on the neutral ramp (FX_ShieldBubble, tinted)
     AfterburnerFlame        a jagged flame cone 1 m long from the nozzle at the origin back down -Z (Weapon_Glow)
 
-FX get no ink outline (asset-style-as-built.md rule 4), except the two graphic icons (Boom, Wrench).
+FX get no ink outline (asset-style-as-built.md rule 4), except the graphic icons (the words, Wrench, Bolt) and the
+cartoon ToonPuffs, which are the inked "comic" clouds by design.
 """
 import math
 import os
@@ -137,6 +150,15 @@ def build_spark():
     w = 0.08
     p.loft([[(0.0, 0.0, -0.5)] * 4, [(w, 0, 0.15), (0, w, 0.15), (-w, 0, 0.15), (0, -w, 0.15)]],
            "flame", fan_end=((0.0, 0.0, 0.5), "glint"), glow=True)
+    return p
+
+
+def build_streak():
+    """A thin white needle 1 m long down +Z, tapering at both ends: the camera's speed lines (velocity-aligned)."""
+    p = Part("Streak")
+    w = 0.03
+    p.loft([[(0.0, 0.0, -0.5)] * 4, [(w, 0, 0.1), (0, w, 0.1), (-w, 0, 0.1), (0, -w, 0.1)]],
+           "white", fan_end=((0.0, 0.0, 0.5), "white"), glow=True)
     return p
 
 
@@ -263,6 +285,108 @@ def build_boom():
     return p
 
 
+def build_word(name, text, burst, burst_color, letter_front, letter_side, size=1.55):
+    """A comic word on a burst (as Boom), everything inked, facing -Z for a view-aligned particle."""
+    p = Part(name, outline=0.06)
+    slab(p, burst, 0.08, 0.14, burst_color, burst_color)
+    for k, (verts, faces, cy) in enumerate(text_letters(text, size, 0.08)):
+        xs = [v[0] for v in verts]
+        cx = (min(xs) + max(xs)) * 0.5
+        tilt = math.radians((-7, 5, -4, 8, -9)[k % 5])
+        lift = (0.0, 0.07, -0.04, 0.06, 0.02)[k % 5] - cy
+        add_letter(p, verts, faces, letter_front, letter_side, tilt, lift, (cx, cy))
+    return p
+
+
+def build_pop():
+    """ "POP!" in yellow on a spiky pink burst: the confetti blast."""
+    burst = [(x, y * 0.7) for x, y in star_points(10, 1.45, 1.0, phase=0.1, jitter=0.12, seed=11)]
+    return build_word("Pop", "POP!", burst, "flower", "sun", "char")
+
+
+def build_poof():
+    """ "POOF!" in blue on a scalloped white cloud: the cartoon poof."""
+    burst = [(x, y * 0.62) for x, y in star_points(9, 1.85, 1.6, phase=0.2, jitter=0.04, seed=12)]
+    return build_word("Poof", "POOF!", burst, "white", "blue", "char", size=1.4)
+
+
+def build_pow():
+    """ "POW!" in white on a spiky red burst."""
+    burst = [(x, y * 0.7) for x, y in star_points(11, 1.5, 1.0, phase=0.05, jitter=0.14, seed=13)]
+    return build_word("Pow", "POW!", burst, "red", "glint", "char")
+
+
+def build_bang():
+    """ "BANG!" in red on a jagged yellow burst."""
+    burst = [(x, y * 0.62) for x, y in star_points(12, 1.9, 1.35, phase=0.12, jitter=0.12, seed=14)]
+    return build_word("Bang", "BANG!", burst, "flame", "red", "char", size=1.4)
+
+
+def build_kapow():
+    """ "KAPOW!" in red on a yellow burst inside a bigger red one: the comic-book blast."""
+    outer = [(x, y * 0.6) for x, y in star_points(14, 2.6, 1.8, phase=0.0, jitter=0.16, seed=15)]
+    inner = [(x, y * 0.6) for x, y in star_points(14, 2.1, 1.55, phase=0.11, jitter=0.12, seed=16)]
+    p = build_word("Kapow", "KAPOW!", inner, "flame", "red", "char", size=1.3)
+    slab(p, outer, 0.16, 0.22, "red", "red")
+    return p
+
+
+def build_zap():
+    """ "ZAP!" in yellow on a pointy electric-blue spark."""
+    burst = [(x, y * 0.72) for x, y in star_points(8, 1.55, 0.85, phase=0.3, jitter=0.2, seed=17)]
+    return build_word("Zap", "ZAP!", burst, "blue", "flame", "char")
+
+
+def build_fwump():
+    """ "FWUMP!" in blue on a soft white pillow."""
+    burst = [(x, y * 0.55) for x, y in star_points(10, 2.15, 1.9, phase=0.15, jitter=0.03, seed=18)]
+    return build_word("Fwump", "FWUMP!", burst, "white", "blue", "char", size=1.25)
+
+
+def build_toon_puffs():
+    """Fat cartoon cloud puffs with an ink outline, on the white cloud ramp (tinted in Unity): the default blast's clouds."""
+    a = Part("ToonPuffA", outline=0.035)
+    a.hull_faces.extend(blob(a, (0, 0, 0), 0.5, 31, lump=0.08, color="cloud"))
+    b = Part("ToonPuffB", outline=0.035)
+    b.hull_faces.extend(blob(b, (-0.12, -0.04, 0), 0.42, 32, lump=0.08, color="cloud"))
+    b.hull_faces.extend(blob(b, (0.26, 0.1, 0.04), 0.3, 33, subdiv=1, lump=0.06, color="cloud"))
+    b.hull_faces.extend(blob(b, (-0.02, 0.24, -0.1), 0.26, 34, subdiv=1, lump=0.06, color="cloud"))
+    return [a, b]
+
+
+def build_bolt():
+    """A zigzag lightning bolt, 1 m tall, yellow faces with sun sides, inked, facing -Z."""
+    p = Part("Bolt", outline=0.03)
+    outline = [(0.12, 0.5), (-0.2, 0.02), (0.0, 0.02), (-0.14, -0.5), (0.24, 0.08), (0.04, 0.08), (0.26, 0.5)]
+    slab(p, outline, -0.04, 0.04, "flame", "sun")
+    return p
+
+
+def build_feather():
+    """A flat feather 1 m long down +Y: a white vane either side of a grey quill. Thin, both sides, no outline."""
+    p = Part("Feather")
+    vane = [(0.0, -0.5), (0.12, -0.3), (0.17, 0.05), (0.12, 0.35), (0.0, 0.5), (-0.1, 0.32), (-0.15, 0.0), (-0.1, -0.32)]
+    slab(p, vane, -0.015, 0.015, "white", "white", outline=False)
+    slab(p, [(-0.018, -0.58), (0.018, -0.58), (0.018, 0.42), (-0.018, 0.42)], -0.025, 0.025, "metal", "metal", outline=False)
+    return p
+
+
+def build_confetti():
+    """Paper confetti: a card and a slanted strip, thin, on the neutral ramp so each piece takes its own tint."""
+    a = Part("ConfettiA")
+    slab(a, [(-0.5, -0.3), (0.5, -0.3), (0.5, 0.3), (-0.5, 0.3)], -0.03, 0.03, NEUTRAL, NEUTRAL, outline=False)
+    b = Part("ConfettiB")
+    slab(b, [(-0.5, -0.16), (0.3, -0.16), (0.5, 0.16), (-0.3, 0.16)], -0.03, 0.03, NEUTRAL, NEUTRAL, outline=False)
+    return [a, b]
+
+
+def build_star():
+    """A fat five-point star, 1 m across, pure white both sides, so its tint reads at full strength: fireworks."""
+    p = Part("Star")
+    slab(p, star_points(5, 0.5, 0.22, phase=math.pi / 2), -0.05, 0.05, "glint", "glint", outline=False)
+    return p
+
+
 def build_wrench():
     """A chunky wrench icon (open jaw up, handle down), sun yellow with an ink outline, 1 m tall, facing -Z."""
     p = Part("Wrench", outline=0.035)
@@ -330,8 +454,10 @@ def build():
     bubble = make_material("FX_ShieldBubble", (1, 1, 1), palette, alpha=0.35, cull=False)
     glow = make_material("Weapon_Glow", (1, 1, 1), palette, cull=False)
 
-    particles = build_puffs() + build_chunks() + [build_spark(), build_sparkle(), build_ring(), build_splash_crown(),
-                                                   build_boom(), build_wrench()]
+    particles = build_puffs() + build_chunks() + [build_spark(), build_streak(), build_sparkle(), build_ring(), build_splash_crown(),
+                                                   build_boom(), build_wrench(), build_pop(), build_poof(),
+                                                   build_star(), build_pow(), build_bang(), build_kapow(), build_zap(),
+                                                   build_fwump(), build_bolt(), build_feather()] + build_confetti() + build_toon_puffs()
     for part in particles:
         obj = part.finish(model.collection, model.materials + [glow])
         single_material(obj, fx)
@@ -345,12 +471,13 @@ def build():
 
 # Preview layout: Unity positions, scales, and a tint per object (as Unity's particle colour would).
 LAYOUT = {
-    "PuffA": ((-3.0, 2.2, 0.0), 1.4, (0.32, 0.32, 0.35)),
+    "PuffA": ((-2.9, 2.2, 0.0), 1.4, (0.32, 0.32, 0.35)),
     "PuffB": ((-1.5, 2.2, 0.0), 1.4, (1.0, 0.55, 0.12)),
     "PuffC": ((0.0, 2.2, 0.0), 1.4, (0.85, 0.85, 0.88)),
     "ChunkA": ((1.4, 2.2, 0.0), 1.4, (0.45, 0.48, 0.55)),
     "ChunkB": ((2.4, 2.2, 0.0), 1.4, (0.75, 0.6, 0.4)),
     "Spark": ((3.6, 2.2, 0.0), 1.2, None),
+    "Streak": ((4.4, 2.2, 0.0), 1.2, None),
     "Sparkle": ((-3.0, 0.4, 0.0), 1.0, None),
     "Ring": ((-1.5, 0.3, 0.0), 1.2, None),
     "SplashCrown": ((0.0, -0.2, 0.0), 1.4, None),
@@ -358,12 +485,27 @@ LAYOUT = {
     "ShieldBubble": ((3.3, 0.4, 0.0), 1.6, (0.45, 0.75, 1.0)),
     "AfterburnerFlame": ((-2.3, -1.6, 0.0), 1.6, None),
     "Boom": ((1.6, -2.0, 0.0), 1.0, None),
+    "Pop": ((-4.6, -1.4, 0.0), 0.55, None),
+    "Poof": ((-4.6, 2.2, 0.0), 0.55, None),
+    "Star": ((3.8, -0.9, 0.0), 1.0, (1.0, 0.35, 0.8)),
+    "ConfettiA": ((4.8, -0.9, 0.0), 0.8, (0.3, 0.8, 1.0)),
+    "ConfettiB": ((4.8, -1.8, 0.0), 0.8, (0.6, 1.0, 0.3)),
+    "Pow": ((-4.6, -3.2, 0.0), 0.55, None),
+    "Bang": ((-2.4, -3.4, 0.0), 0.55, None),
+    "Kapow": ((0.4, -3.8, 0.0), 0.5, None),
+    "Zap": ((3.0, -3.4, 0.0), 0.55, None),
+    "Fwump": ((5.2, -3.4, 0.0), 0.5, None),
+    "ToonPuffA": ((5.8, 2.2, 0.0), 1.4, (0.96, 0.97, 1.0)),
+    "ToonPuffB": ((5.8, 0.6, 0.0), 1.4, (1.0, 0.75, 0.85)),
+    "Bolt": ((5.8, -0.9, 0.0), 1.2, None),
+    "Feather": ((6.6, -0.9, 0.0), 1.0, None),
 }
 
 SHOTS = [
     ("vfx_front", (0.3, 0.6, -14.0), (0.3, 0.2, 0.0), None),
     ("vfx_threequarter", (-8.0, 5.0, -10.0), (0.3, 0.2, 0.0), None),
     ("vfx_top", (0.3, 14.0, -0.01), (0.3, 0.0, 0.0), 10.0),
+    ("vfx_blasts", (1.0, -1.2, -18.0), (1.0, -1.2, 0.0), None),
 ]
 
 

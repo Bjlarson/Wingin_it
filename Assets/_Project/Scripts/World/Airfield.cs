@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using WingingIt.Flight;
 
 namespace WingingIt.World
 {
@@ -8,14 +9,13 @@ namespace WingingIt.World
     /// transform, and planes take off and land heading +Z. Home airfields belong to a team; neutral ones
     /// (<see cref="Neutral"/>) belong to nobody until captured. A match mode's arena can close a field for the match
     /// (<see cref="IsOpen"/>): it stays as scenery, but nobody repairs or spawns there, its AA is off and the HUD drops it.
+    /// In play, with both homes loaded, the air spawn moves over the field to face the map's middle (<see cref="AirSpawn"/>).
     /// </summary>
     public class Airfield : MonoBehaviour
     {
         public const int Neutral = -1;
-        /// <summary>Planes that can wait for takeoff at once, in a file beside the runway (see <see cref="RunwaySpawnSlot"/>).</summary>
+        /// <summary>Planes that can wait for takeoff at once, in a file down the runway (see <see cref="RunwaySpawnSlot"/>).</summary>
         public const int RunwaySpawnSlots = 9;
-        /// <summary>How far (m) off the runway's left edge the takeoff file's centreline is: a Heavy's half span and room to spare.</summary>
-        public const float RunwayHoldOffset = 16f;
         /// <summary>Gap (m) between planes in the takeoff file, further down the runway.</summary>
         public const float RunwaySlotSpacing = 30f;
         /// <summary>Planes that can appear over the field at once: rows of three in the air (see <see cref="AirSpawnSlot"/>).</summary>
@@ -28,6 +28,9 @@ namespace WingingIt.World
         public const float AirRowStep = 10f;
 
         static readonly List<Airfield> s_all = new();
+        static int s_fieldsVersion; // bumped whenever a field comes or goes: the air spawns face a new middle
+
+        (int fields, int team, float ceiling) _airSpawnPlacedFor = (-1, 0, 0f);
 
         /// <summary>Every enabled airfield in the loaded scenes.</summary>
         public static IReadOnlyList<Airfield> All => s_all;
@@ -39,7 +42,7 @@ namespace WingingIt.World
         [SerializeField] bool isHome = true;
         [Tooltip("Runway width (x) and length (y) in meters.")]
         [SerializeField] Vector2 runwaySize = new Vector2(40f, 600f);
-        [Tooltip("Where planes appear after dying: in the air on the approach, heading down the runway.")]
+        [Tooltip("Where planes appear after dying, as built: in the air on the approach, heading down the runway. In play it moves over the field, facing the map's middle (see AirSpawn).")]
         [SerializeField] Transform airSpawn;
         [Tooltip("The start of the runway, for a takeoff spawn (levels pick air or runway spawns in LevelSettings).")]
         [SerializeField] Transform runwaySpawn;
@@ -63,7 +66,22 @@ namespace WingingIt.World
         public bool IsHome => isHome;
         public bool IsNeutral => team == Neutral;
         public Vector2 RunwaySize => runwaySize;
-        public Transform AirSpawn => airSpawn;
+        /// <summary>
+        /// Where planes appear in the air over this field (null if it has none). In play, once both homes are loaded, it
+        /// sits <see cref="SpawnRules.AirSpawnLead"/> out from the field's middle toward the map's middle (a field that
+        /// is the middle faces its owner's enemy home instead), level and facing that way, high enough to clear the
+        /// ground round it and ahead (<see cref="SpawnRules.AirSpawnAltitude"/>): inside the field's AA cover, and off
+        /// the approach the landing traffic flies. Placed again whenever the fields, the owner or the ceiling change.
+        /// Without two homes (a test level) it stays as built.
+        /// </summary>
+        public Transform AirSpawn
+        {
+            get
+            {
+                PlaceAirSpawn();
+                return airSpawn;
+            }
+        }
         public Transform RunwaySpawn => runwaySpawn;
         public RepairZone RepairZone => repairZone;
         public Transform HangarSpot => hangarSpot;
@@ -72,8 +90,44 @@ namespace WingingIt.World
         /// <summary>The landing and takeoff heading.</summary>
         public Vector3 RunwayDirection => transform.forward;
 
-        void OnEnable() => s_all.Add(this);
-        void OnDisable() => s_all.Remove(this);
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => s_fieldsVersion = 0;
+
+        void OnEnable()
+        {
+            s_all.Add(this);
+            s_fieldsVersion++;
+        }
+
+        void OnDisable()
+        {
+            s_all.Remove(this);
+            s_fieldsVersion++;
+        }
+
+        void PlaceAirSpawn()
+        {
+            if (airSpawn == null || !Application.isPlaying)
+                return;
+            float ceiling = FlightBoundary.Active != null ? FlightBoundary.Active.ceiling : float.PositiveInfinity;
+            var stamp = (s_fieldsVersion, team, ceiling);
+            if (stamp == _airSpawnPlacedFor)
+                return;
+            _airSpawnPlacedFor = stamp;
+            Airfield west = HomeOf(0), east = HomeOf(1);
+            if (west == null || east == null)
+                return;
+            Vector3 middle = (west.transform.position + east.transform.position) * 0.5f;
+            Airfield enemy = team == 0 ? east : team == 1 ? west : null;
+            Vector3 heading = SpawnRules.AirSpawnHeading(transform.position, middle,
+                enemy != null ? enemy.transform.position : null, RunwayDirection);
+            Vector3 at = transform.position + heading * SpawnRules.AirSpawnLead;
+            Vector3 ahead = at + heading * SpawnRules.ClearanceAhead;
+            float ground = Mathf.Max(SpawnRules.HighestPointNear(new Vector2(at.x, at.z), SpawnRules.ClearanceRadius),
+                SpawnRules.HighestPointNear(new Vector2(ahead.x, ahead.z), SpawnRules.ClearanceRadius));
+            at.y = SpawnRules.AirSpawnAltitude(transform.position.y, ground, ceiling);
+            airSpawn.SetPositionAndRotation(at, Quaternion.LookRotation(heading));
+        }
 
         public void Configure(string name, int owner, bool home, Vector2 size, Transform air, Transform runway, RepairZone zone)
         {
@@ -141,17 +195,17 @@ namespace WingingIt.World
         }
 
         /// <summary>
-        /// Where the <paramref name="slot"/>th plane waiting to take off is parked: on the flat ground just off the
-        /// runway's left edge (the side without buildings), level with the runway spawn, then one after another further
-        /// down. All face down the runway, so a plane rolls out and turns onto it (or lifts off beside it), and nobody
-        /// waits on the strip planes are landing on. Slots past <see cref="RunwaySpawnSlots"/> wrap around.
+        /// Where the <paramref name="slot"/>th plane waiting to take off is parked: on the runway's centreline, level with
+        /// the runway spawn, then one after another further down (slot 0 at the back of the file, the highest at the
+        /// front). All face down the runway, so each rolls straight down it. Slots past <see cref="RunwaySpawnSlots"/>
+        /// wrap around.
         /// </summary>
         public Pose RunwaySpawnSlot(int slot)
         {
             Transform spawn = runwaySpawn != null ? runwaySpawn : transform;
             slot = ((slot % RunwaySpawnSlots) + RunwaySpawnSlots) % RunwaySpawnSlots;
             Vector3 local = transform.InverseTransformPoint(spawn.position);
-            float x = -(runwaySize.x * 0.5f + RunwayHoldOffset) - local.x;
+            float x = -local.x; // onto the centreline, wherever the spawn sits across the strip
             Vector3 offset = transform.right * x + RunwayDirection * (slot * RunwaySlotSpacing);
             return new Pose(spawn.position + offset, Quaternion.LookRotation(RunwayDirection));
         }
@@ -163,12 +217,69 @@ namespace WingingIt.World
         /// </summary>
         public Pose AirSpawnSlot(int slot)
         {
-            Transform spawn = airSpawn != null ? airSpawn : transform;
+            Transform spawn = AirSpawn != null ? airSpawn : transform;
             slot = ((slot % AirSpawnSlots) + AirSpawnSlots) % AirSpawnSlots;
             int lane = slot % 3, row = slot / 3;
             float x = lane == 0 ? 0f : lane == 1 ? -AirLaneSpacing : AirLaneSpacing;
             Vector3 offset = spawn.right * x - spawn.forward * (row * AirRowSpacing) + Vector3.up * (row * AirRowStep);
             return new Pose(spawn.position + offset, spawn.rotation);
+        }
+
+        /// <summary>A takeoff slot with another live plane closer than this (m, ignoring height) is taken.</summary>
+        const float RunwaySlotClearance = 10f;
+        /// <summary>An air spawn slot with another live plane closer than this (m) is taken.</summary>
+        const float AirSlotClearance = 25f;
+
+        /// <summary>
+        /// The first takeoff slot (see <see cref="RunwaySpawnSlot"/>) no live plane but <paramref name="self"/> is
+        /// sitting on; the first one if all are.
+        /// </summary>
+        public Pose FreeRunwaySlot(PlaneController self)
+        {
+            for (int slot = 0; slot < RunwaySpawnSlots; slot++)
+            {
+                Pose pose = RunwaySpawnSlot(slot);
+                if (!IsTaken(pose.position, self, RunwaySlotClearance, flat: true))
+                    return pose;
+            }
+            return RunwaySpawnSlot(0);
+        }
+
+        /// <summary>
+        /// The first air spawn slot (see <see cref="AirSpawnSlot"/>) with no live plane but <paramref name="self"/> in
+        /// it; when all are taken, the one furthest from every live plane (<see cref="ArenaRules.SpreadSlot"/>).
+        /// </summary>
+        public Pose FreeAirSlot(PlaneController self)
+        {
+            var slots = new Vector3[AirSpawnSlots];
+            for (int slot = 0; slot < AirSpawnSlots; slot++)
+            {
+                Pose pose = AirSpawnSlot(slot);
+                if (!IsTaken(pose.position, self, AirSlotClearance, flat: false))
+                    return pose;
+                slots[slot] = pose.position;
+            }
+            var occupied = new List<Vector3>();
+            foreach (var other in PlaneController.All)
+                if (other != self && other.IsAlive)
+                    occupied.Add(other.Position);
+            return AirSpawnSlot(Mathf.Max(0, ArenaRules.SpreadSlot(slots, occupied)));
+        }
+
+        static bool IsTaken(Vector3 position, PlaneController self, float clearance, bool flat)
+        {
+            foreach (var other in PlaneController.All)
+            {
+                if (other == self || !other.IsAlive)
+                    continue;
+                Vector3 d = other.Position - position;
+                bool near = flat
+                    ? Mathf.Abs(d.y) < 15f && new Vector2(d.x, d.z).sqrMagnitude < clearance * clearance
+                    : d.sqrMagnitude < clearance * clearance;
+                if (near)
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>

@@ -73,7 +73,7 @@ namespace WingingIt.UI
             }
 
             var mode = world.Mode;
-            if (mode.HoldingAll != _holdingAllWas)
+            if (mode.HoldAllToWin > 0f && mode.HoldingAll != _holdingAllWas)
             {
                 _holdingAllWas = mode.HoldingAll;
                 if (mode.HoldingAll != FieldBoard.Neutral)
@@ -102,7 +102,7 @@ namespace WingingIt.UI
         {
             var board = world.Board;
             int n = board.FieldCount;
-            float x = width / 2f - (n * FieldChipW + (n - 1) * FieldChipGap) / 2f;
+            float x = ChipX(0, n + RadarChipCount, width); // the radar chips follow on the right
             for (int i = 0; i < n; i++, x += FieldChipW + FieldChipGap)
             {
                 var f = board.Get(i);
@@ -132,7 +132,7 @@ namespace WingingIt.UI
             }
 
             var mode = world.Mode;
-            if (mode.HoldingAll != FieldBoard.Neutral)
+            if (mode.HoldAllToWin > 0f && mode.HoldingAll != FieldBoard.Neutral)
             {
                 bool ours = mode.HoldingAll == plane.Team;
                 int left = Mathf.CeilToInt(Mathf.Max(0f, mode.HoldAllToWin - mode.HoldingAllTime));

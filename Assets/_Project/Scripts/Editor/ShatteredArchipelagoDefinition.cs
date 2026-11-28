@@ -8,12 +8,12 @@ namespace WingingIt.Editor
 {
     /// <summary>
     /// Shattered Archipelago (island-map.md, Map List): a chain of steep islands running south-west to north-east, open
-    /// sea on either side. No island has 800 m of level ground, so every airfield is a shore strip: a runway built up
-    /// out of the shallows at sea level, the islands rising beside it. The homes sit out in the open sea north-west
-    /// and south-east of the chain, so the chain itself is the line equally far from both, and the three capture
-    /// fields stand along it. Ram Royale gets a 900 m circle over the inner islands, walled on its east by the Long
+    /// sea on either side. No island has 800 m of level ground, so the capture fields are shore strips: a runway built
+    /// up out of the shallows at sea level, the islands rising beside it. The homes are carriers out in the open sea
+    /// north-west and south-east of the chain, so the chain itself is the line equally far from both, and the three
+    /// capture fields stand along it. Ram Royale gets a 900 m circle over the inner islands, walled on its east by the Long
     /// Ridge, with the Spire inside. Written to the map's definition by
-    /// <c>Winging It/Map/Write Shattered Archipelago Definition</c>; the terrain levels a pad under each field when built.
+    /// <c>Winging It/Map/Write Shattered Archipelago Definition</c>; the terrain levels a pad under each land field when built.
     /// </summary>
     public static class ShatteredArchipelagoDefinition
     {
@@ -49,15 +49,22 @@ namespace WingingIt.Editor
         {
             var ground = map.LoadHeightmap();
             var layout = new MapLayout();
+            Vector2[] homes = null; // once both homes are placed, a capture carrier keeps as far from one as the other
+            bool Even(Vector2 p) => homes == null
+                || Mathf.Abs(Vector2.Distance(p, homes[0]) - Vector2.Distance(p, homes[1])) < 0.02f * Vector2.Distance(p, homes[0]);
             AirfieldAnchor Field(string name, int team, bool home, bool capturable, bool twoWay, Vector2 position, float yaw)
             {
-                // Built out of the sea: never lower than a strip, however much of the pad was water.
                 var field = W.Airfield(map, ground, name, team, home, capturable, twoWay, position, yaw);
+                // Mostly sea under the pad: a carrier on the open water there, not a strip built out of it. A shore
+                // strip that's mostly land is still built up out of the shallows, never lower than a strip.
+                if (field.elevation < map.seaLevel && W.Carrier(map, ground, name, team, home, capturable, twoWay, position, yaw, Even) is { } carrier)
+                    return carrier;
                 field.elevation = Mathf.Max(field.elevation, StripHeight);
                 return field;
             }
             var west = Field("West Home Airfield", 0, true, false, false, new Vector2(-760f, 1010f), 53f);
             var east = Field("East Home Airfield", 1, true, false, false, new Vector2(760f, -1010f), 233f);
+            homes = new[] { west.position, east.position };
             var central = Field("Central Airfield", Airfield.Neutral, false, true, false, new Vector2(-150f, -100f), 345f);
             var western = Field("Western Isle Airfield", Airfield.Neutral, false, true, true, new Vector2(-950f, -700f), 150f);
             var ridge = Field("Long Ridge Airfield", Airfield.Neutral, false, true, false, new Vector2(770f, 580f), 135f);

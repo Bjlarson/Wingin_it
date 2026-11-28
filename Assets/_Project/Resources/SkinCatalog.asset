@@ -1,0 +1,177 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4ee3f12570e1fd4e88fa6ecced64974, type: 3}
+  m_Name: SkinCatalog
+  m_EditorClassIdentifier: WingingIt.Runtime::WingingIt.Profile.SkinCatalog
+  skins:
+  - id: default
+    displayName: Factory
+    price: 0
+    preview: {fileID: 0}
+    textures: []
+  - id: racer
+    displayName: Racer
+    price: 0
+    firstFlightReward: 1
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: 0b5733009ea36b3468bfbdd5bf55454a, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: 76631f5c0833b1b4785a12fdf885ab00, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: 9415fa3a041b3a24d91d8e0ff43c4512, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: d332c34692a9a0143bdbcd30fbfbbade, type: 3}
+  - id: jungle
+    displayName: Jungle
+    price: 400
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: 39dd98fbab1e2ee48a321c42f0c04731, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: ae58e4e0ef2e44d4fb933f3ffb66ef23, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: 35c44c4075de4374d86dddabcbdb5c2e, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: 3a136ca397b62b2409d8bdd9fb583b47, type: 3}
+  - id: checker
+    displayName: Checkerboard
+    price: 400
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: eb5af68a7e18d174ea333c1cb9492fbe, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: 4423b09c53c3c6d49879d1720207a273, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: 6a1e18f60df65ae4fb20b7d359cef2fc, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: 8abfde05f7432c142be7e223425e22fb, type: 3}
+  - id: shark
+    displayName: Shark
+    price: 700
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: e59ba2005611af246bc6899651a779ab, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: d674e01188b8c08499220514551d9d4d, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: 2122ce577a868ea43874d98a8ca3bbf3, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: 55fa15d4e14705140b35988d2c330a72, type: 3}
+  - id: tiger
+    displayName: Tiger
+    price: 700
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: 56a824c7605eade419b302b19188aede, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: 431ab8315b00f69478daf18b040db051, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: 06eae66186dd88a4cba699e45a6dc4a1, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: e58ee176fcc17eb49a3b1a6d8b744708, type: 3}
+  - id: arctic
+    displayName: Arctic
+    price: 400
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: dc148d2266bc3ee4e81457cb7282ea30, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: aa756f8d56577414c813fb4959b8736a, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: 9d39a6eade98ede49b66c204402aeb78, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: 419b9dbfc40e71745b08c7f0e3c70fa6, type: 3}
+  - id: desert
+    displayName: Desert
+    price: 200
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: 6ad570118e95a224995063eb58c8d51a, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: bc4b8e16b9ba79045a9480a2a28d69d1, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: f7beb3fe51a7f2b41aac2f3de62ebf16, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: 245513fdd2cc2e841a693a66d15f5c34, type: 3}
+  - id: sunset
+    displayName: Sunset
+    price: 1200
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: 2d50b2a9647f3004faf453fd3d4772ec, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: 8b85f318d38bc164387e37a69e8dec9b, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: 24186f8de4c725b41be125fad2d82615, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: 7312a889ad15ea6479088d831930dcf0, type: 3}
+  - id: hazard
+    displayName: Hazard
+    price: 700
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: 6a12581c165b7274ba55e32d9b10fac1, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: c2e6e21b5ff154240a2eb2b73e0a8ace, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: d1ebcf569cfbe5a4fba73a6c092369f8, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: 77039c1dd96be774c91080eea28bea3f, type: 3}
+  - id: midnight
+    displayName: Midnight
+    price: 1200
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: 3216edb883c8cae4998d0eafb02a85b9, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: 128f12ba92853f5479ba8ba52a28b438, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: f3334898ea7e3344e8ab8d42d4e25ad4, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: 97d5f8831ab81ad4cbb136559b01444d, type: 3}
+  - id: candy
+    displayName: Candy
+    price: 200
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: 648b8d4a32b8d904a8b0d4d30c99b786, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: 4582739e600bbb849914f7200fa05b77, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: fba8fa09b833dc142af188b2dce303b4, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: 4237408db6c153c41aee104eb7d28c86, type: 3}
+  - id: gilded
+    displayName: Gilded
+    price: 2000
+    preview: {fileID: 0}
+    textures:
+    - stats: {fileID: 11400000, guid: c3421f6087eb9b14181ea7e76e90d909, type: 2}
+      texture: {fileID: 2800000, guid: d674e1bcf312e454ab6aa4f4deb34e39, type: 3}
+    - stats: {fileID: 11400000, guid: 0c1736e3b7d9f2240bb9fd985043fc7c, type: 2}
+      texture: {fileID: 2800000, guid: 5a6b4931d64eae745ba59089071b55ac, type: 3}
+    - stats: {fileID: 11400000, guid: c717760c853ee7440a97aa5a38907702, type: 2}
+      texture: {fileID: 2800000, guid: 85f45aae0512ecc43a2c892f51cd70a2, type: 3}
+    - stats: {fileID: 11400000, guid: 4bd7d78bf176b5b46b1d9268138cbdb4, type: 2}
+      texture: {fileID: 2800000, guid: 5c26ff4bd5d18d046adff7c8bd4ecf10, type: 3}

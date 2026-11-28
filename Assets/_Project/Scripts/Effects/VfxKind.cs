@@ -4,7 +4,10 @@ namespace WingingIt.Effects
     public enum VfxKind
     {
         // One-shots
-        /// <summary>A plane shot down in mid-air: flash, fireball, black smoke, debris, sparks, shock ring and a "BOOM!".</summary>
+        /// <summary>
+        /// A plane shot down in mid-air, the default blast: a cartoon burst of ink-outlined white clouds, little stars, a
+        /// shock ring and a comic word picked at random (BOOM!, POP!, POW!, BANG!). No fire: that's <see cref="BlastFireball"/>.
+        /// </summary>
         ExplosionPlane,
         /// <summary>A rocket or missile bursting in the air (or on a plane). Scaled by the blast's size.</summary>
         ExplosionAir,
@@ -49,5 +52,50 @@ namespace WingingIt.Effects
         /// tinted and tuned live by <see cref="Flight.GroundKickup"/>. Droplets only over water.
         /// </summary>
         GroundKickup,
+        /// <summary>
+        /// Foam behind a boat under way: a trail of puffs left on the water, spreading as they go, and spray pushed out
+        /// to the sides. Started and stopped by <see cref="World.BoatRoute"/>.
+        /// </summary>
+        BoatWake,
+
+        // Cosmetic shoot-down blasts (Phase 9, Profile/ExplosionCatalog): one-shots played in place of ExplosionPlane.
+        // Appended here, not with the other one-shots, so the kinds saved in older assets keep their numbers.
+        /// <summary>A burst of paper confetti in every colour, a pastel puff and a "POP!".</summary>
+        BlastConfetti,
+        /// <summary>A big round cartoon cloud of white and pastel puffs, sparkles and a "POOF!". No fire.</summary>
+        BlastPoof,
+        /// <summary>Three firework shells of coloured stars bursting one after another, then glitter drifting down.</summary>
+        BlastFireworks,
+        /// <summary>The default cartoon cloud burst, its clouds and shock ring painted in the plane's team colour when played.</summary>
+        BlastTeam,
+
+        // Phase 11 VFX pass. Appended for the same reason.
+        /// <summary>
+        /// A plane punching into or out of a cloud: white wisps torn off round it and flung back along its path
+        /// (<see cref="Flight.PlaneVapour"/>). A one-shot.
+        /// </summary>
+        CloudPunch,
+        /// <summary>
+        /// Thin white streaks rushing past the edges of the view at boost and top speed, on the camera only
+        /// (<see cref="CameraSystem.SpeedLines"/>). A looping emitter, simulated in the camera's own space.
+        /// </summary>
+        SpeedLines,
+
+        // More cosmetic shoot-down blasts (ExplosionCatalog), appended for the same reason.
+        /// <summary>The old fiery shoot-down: flash, fireball, black smoke, debris, sparks, shock ring and a "BOOM!".</summary>
+        BlastFireball,
+        /// <summary>A comic-book hit: hot-coloured inked clouds, white action lines flung out and a "KAPOW!" on a double burst.</summary>
+        BlastKapow,
+        /// <summary>A blue-white crackle: lightning bolts thrown out every way, sparks, pale clouds and a "ZAP!".</summary>
+        BlastZap,
+        /// <summary>A burst pillow: a white cloud and a flurry of feathers tumbling slowly down, and a "FWUMP!".</summary>
+        BlastFeathers,
+    }
+
+    public static class VfxKinds
+    {
+        /// <summary>Whether <paramref name="kind"/> is a looping emitter (attached, then stopped) rather than a one-shot.</summary>
+        public static bool IsLoop(VfxKind kind) =>
+            kind >= VfxKind.DamageSmokeLight && kind <= VfxKind.BoatWake || kind == VfxKind.SpeedLines;
     }
 }

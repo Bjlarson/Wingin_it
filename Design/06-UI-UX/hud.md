@@ -44,6 +44,7 @@ A minimal HUD that supports the core decision of fight or retreat. The pilot sho
 ## Post-Match Screen
 
 - Scoreboard → personal score → **coins earned** (base + score + win bonus breakdown)
+  - **Built 2026-11-04:** a row of cells under the pilot tables, MATCH + SCORE + WIN BONUS = COINS, captioned FINISHED / the player's points / VICTORY, DRAW or NO WIN / the new coin balance; zero parts are dimmed
 - "Watch ad to double coins" button (mobile, optional)
 - Shortcut to the prize machine → requeue
 | Kill feed | Recent kills | **Built:** top right, the last 5 for 8 s: KILLER DOWNED VICTIM in team colors (an AA kill names the team's AA, an uncredited crash says CRASHED, bombed ground targets say DESTROYED); lines with you in them get the selection rail. Keeps counting while you're dead |

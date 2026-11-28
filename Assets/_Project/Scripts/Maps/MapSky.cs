@@ -41,6 +41,14 @@ namespace WingingIt.Maps
         public float cloudCoreHalfHeight = 70f;
         [Tooltip("A bank's underside stays at least this far above anything solid below it.")]
         public float cloudClearance = 80f;
+        [Tooltip("The banks drift with the wind across the map and round again, sway, bob and breathe, and shrink out of the keep-out zones (living-world.md, section 3). Needs a flight boundary in the scene.")]
+        public bool cloudDrift = true;
+        [Tooltip("How fast (m/s) the banks drift. All at one speed, so they keep their spacing.")]
+        public float cloudSpeed = 8f;
+        [Tooltip("Drifting banks per bank listed, spread evenly round the loop: one drifts over the map only part of the time.")]
+        public int cloudsPerLane = 2;
+        [Tooltip("How far past the flight boundary (m) a bank drifts before it starts again upwind; it shrinks away over the last cloudFade m.")]
+        public float cloudReach = 900f, cloudFade = 600f;
         [Tooltip("Snow falls round the camera (a Snowfall object in the map scene).")]
         public bool snowfall;
 

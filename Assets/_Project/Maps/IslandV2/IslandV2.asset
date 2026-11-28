@@ -41,16 +41,18 @@ MonoBehaviour:
       twoWay: 0
       capturable: 0
       position: {x: -1500, y: -400}
-      elevation: 8
+      elevation: 16
       yaw: 0
+      carrier: 1
     - name: East Home Airfield
       team: 1
       home: 1
       twoWay: 0
       capturable: 0
       position: {x: 1800, y: 400}
-      elevation: 8
+      elevation: 16
       yaw: 180
+      carrier: 1
     - name: Central Airfield
       team: -1
       home: 0
@@ -59,6 +61,7 @@ MonoBehaviour:
       position: {x: 100, y: 225}
       elevation: 8
       yaw: 0
+      carrier: 0
     - name: North Plateau Airfield
       team: -1
       home: 0
@@ -67,6 +70,7 @@ MonoBehaviour:
       position: {x: -350, y: 2150}
       elevation: 57.5
       yaw: 315
+      carrier: 0
     - name: South Hills Airfield
       team: -1
       home: 0
@@ -75,6 +79,7 @@ MonoBehaviour:
       position: {x: 550, y: -1550}
       elevation: 18.5
       yaw: 285
+      carrier: 0
     lanes:
     - airfield: West Home Airfield
       name: Open Sea

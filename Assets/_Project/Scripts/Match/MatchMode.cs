@@ -115,6 +115,18 @@ namespace WingingIt.Match
         public virtual void Tick(MatchScore score, float dt) { }
 
         /// <summary>
+        /// The capture fields' rules if this mode has any (Airfield Domination's, Teams' middle field), else null: the
+        /// match then runs a <see cref="DominationWorld"/> on them.
+        /// </summary>
+        public virtual DominationMode CaptureFields => null;
+
+        /// <summary>The radar stations' rules if this mode plays them (Teams), else null: the match then runs a <see cref="RadarWorld"/>.</summary>
+        public virtual RadarRules RadarStations => null;
+
+        /// <summary>The supply drops' rules if this mode plays them (Teams), else null: the match then runs a <see cref="SupplyWorld"/>.</summary>
+        public virtual SupplyRules SupplyDrops => null;
+
+        /// <summary>
         /// A team that has won before time is up (3 captures, every field held, last plane), <see cref="MatchScore.Draw"/>
         /// if it's over with nobody winning (the last planes went down together), or null to play on.
         /// </summary>
@@ -167,7 +179,9 @@ namespace WingingIt.Match
     /// <summary>
     /// Teams: two sides, unlimited respawns, every weapon. A team scores <see cref="KillPoints"/> per enemy plane its
     /// pilots or its airfield's AA bring down and <see cref="AssistPoints"/> per pilot who helped; objectives score
-    /// what they award. Highest team score at the end wins, a tie is a draw.
+    /// what they award. Highest team score at the end wins, a tie is a draw. With <see cref="CaptureMiddleField"/> the
+    /// capture field halfway between the homes (Central) can be taken by landing on it, as in Airfield Domination: its
+    /// capture and holding score through <see cref="CaptureFields"/>, but holding it never wins the match by itself.
     /// </summary>
     public sealed class TeamsMode : MatchMode
     {
@@ -181,13 +195,44 @@ namespace WingingIt.Match
             new("K", p => p.Kills.ToString()),
             new("A", p => p.Assists.ToString(), 0.75f),
             new("D", p => p.Deaths.ToString(), 0.6f),
+            new("CAP", p => p.Captures.ToString(), 1f, 44f, 6f),
             new("SCORE", p => p.Points.ToString(), 1f, 80f, 10f),
         };
 
         public int KillPoints = 50;
         public int AssistPoints = 20;
+        /// <summary>The middle capture field can be taken (Phase 8 objective). Off for the Teams scoring inside other modes.</summary>
+        public bool CaptureMiddleField = true;
+        /// <summary>The radar stations can be taken (Phase 8 objective). Off for the Teams scoring inside other modes.</summary>
+        public bool CaptureRadar = true;
+        /// <summary>Supply crates come down (Phase 8 objective). Off for the Teams scoring inside other modes.</summary>
+        public bool DropSupplies = true;
+
+        DominationMode _fields;
+        RadarRules _radar;
+        SupplyRules _supplies;
 
         public override MatchScore CreateScore(int teamCount) => new(teamCount, KillPoints, AssistPoints);
+
+        /// <summary>
+        /// The middle field's rules: Domination's capture (100 to the team, 50 per capturing pilot), 5 points every 5 s
+        /// while held, no hold-to-win, and only the first <see cref="DominationMode.BotDutySlots"/> bots of a team on it.
+        /// </summary>
+        public override DominationMode CaptureFields => !CaptureMiddleField ? null : _fields ??= new DominationMode
+        {
+            MiddleFieldOnly = true,
+            HoldInterval = 5f,
+            HoldAllToWin = 0f,
+            BotDutySlots = 3,
+        };
+
+        /// <summary>The radar stations: taken by flying low over them, 100 to the team and 50 per pilot, vision while held.</summary>
+        public override RadarRules RadarStations => !CaptureRadar ? null : _radar ??= new RadarRules();
+
+        /// <summary>The supply drops: a crate every 75 s, a full repair and rearm and 50 points to the plane that takes it.</summary>
+        public override SupplyRules SupplyDrops => !DropSupplies ? null : _supplies ??= new SupplyRules();
+
+        public override void Tick(MatchScore score, float dt) => CaptureFields?.Tick(score, dt);
 
         public override void RecordKill(MatchScore score, in KillRecord kill)
         {
@@ -221,7 +266,7 @@ namespace WingingIt.Match
             new("SCORE", p => p.Points.ToString(), 1f, 80f, 10f),
         };
 
-        readonly TeamsMode _teams = new();
+        readonly TeamsMode _teams = new() { CaptureMiddleField = false, CaptureRadar = false, DropSupplies = false };
 
         public int CapturePoints = 300;
         public int CapturesToWin = 3;
@@ -296,14 +341,21 @@ namespace WingingIt.Match
             new("SCORE", p => p.Points.ToString(), 1f, 80f, 10f),
         };
 
-        readonly TeamsMode _teams = new();
+        readonly TeamsMode _teams = new() { CaptureMiddleField = false, CaptureRadar = false, DropSupplies = false };
         float _holdClock;
 
         public int CapturePoints = 100;
         public int PilotCapturePoints = 50;
         public int HoldPoints = 5;
         public float HoldInterval = 2f;
+        /// <summary>Holding every capture field this long wins at once; 0 turns it off (Teams).</summary>
         public float HoldAllToWin = 30f;
+        /// <summary>Only the level's capture field halfway between the homes is on the board (Teams), not every one.</summary>
+        public bool MiddleFieldOnly;
+        /// <summary>Bots of a team past this roster slot leave the fields alone and fight (Teams keeps most in the air war).</summary>
+        public int BotDutySlots = int.MaxValue;
+
+        public override DominationMode CaptureFields => this;
 
         /// <summary>The capture fields of this match; null until the level's are known (<see cref="SetFields"/>).</summary>
         public FieldBoard Board { get; private set; }
@@ -320,6 +372,13 @@ namespace WingingIt.Match
             _holdClock = 0f;
             HoldingAll = -1;
             HoldingAllTime = 0f;
+        }
+
+        /// <summary>A network client's copy: who holds every field and for how long, as the server's mode has it.</summary>
+        public void SetServerHolding(int team, float seconds)
+        {
+            HoldingAll = team;
+            HoldingAllTime = team != FieldBoard.Neutral ? seconds : 0f;
         }
 
         /// <summary>The capture fields <paramref name="team"/> owns.</summary>
@@ -379,7 +438,7 @@ namespace WingingIt.Match
         }
 
         public override int? EarlyWinner(MatchScore score) =>
-            HoldingAll != FieldBoard.Neutral && HoldingAllTime >= HoldAllToWin ? HoldingAll : null;
+            HoldAllToWin > 0f && HoldingAll != FieldBoard.Neutral && HoldingAllTime >= HoldAllToWin ? HoldingAll : null;
 
         /// <summary>The team score leads the headline (what wins it); fields held right now follow.</summary>
         public override string ResultLine(MatchScore score, Func<int, string> teamName)

@@ -113,6 +113,11 @@ COLORS = [
 ]
 FLAT = {"glint", "ember", "ink", "flame"}
 TEAM_KEYS = {"team", "trim"}  # the neutral ramps a material tint colours in Unity
+SKIN_KEYS = {"body"}  # the colours a skin repaints (Model.skin_layout, ArtSource/Skins)
+SKIN_SIZE = 512  # skin atlas pixels per side
+SKIN_MARGIN = 0.015  # between skin islands: room for the bake's dilation and a couple of mip levels
+SKIN_EDGE = 8  # pixels kept clear along the skin atlas's top and right edges
+NOSE_PARK = (-4.0, -4.0)  # the Nose UV of every face nose art doesn't cover: far outside its 0..1 square
 CELL = 32  # pixels per cell
 CELLS = 16  # cells per side: 16 x 16, four colours per row, each taking 3 cells (light, base, shadow) and a spare
 
@@ -635,6 +640,81 @@ class Model:
 
     def mark(self, name, unity_pos):
         self.markers.append(marker(self.collection, name, unity_pos))
+
+    def skin_layout(self):
+        """
+        Re-unwraps the Decal UVs of every mesh together into one skin atlas for the class (ArtSource/Skins): only the
+        faces a skin repaints (SKIN_KEYS) get room; every other face is parked on the atlas's corner texel, which a
+        skin leaves clear, so it keeps its palette colour. The team zone is on its own material and has no skin room.
+        """
+        objs = [o for o in self.objects if "col" in o.data.attributes]
+        skin = {i for i, (n, _) in enumerate(COLORS) if n in SKIN_KEYS}
+        for o in bpy.context.selected_objects:
+            o.select_set(False)
+        for o in objs:
+            o.data.uv_layers.active = o.data.uv_layers["Decal"]
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.mode_set(mode="EDIT")
+        for o in objs:
+            bm = bmesh.from_edit_mesh(o.data)
+            col = bm.faces.layers.int["col"]
+            for f in bm.faces:
+                f.select_set(f[col] in skin)
+            bmesh.update_edit_mesh(o.data)
+        bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=SKIN_MARGIN)
+        bpy.ops.object.mode_set(mode="OBJECT")
+
+        park = (1.0 - 0.5 / SKIN_SIZE, 1.0 - 0.5 / SKIN_SIZE)
+        fit = 1.0 - SKIN_EDGE / SKIN_SIZE  # keeps the top and right edges (and the parked texel) clear
+        for o in objs:
+            mesh = o.data
+            uv = mesh.uv_layers["Decal"].data
+            cols = mesh.attributes["col"].data
+            for poly in mesh.polygons:
+                own = cols[poly.index].value in skin
+                for li in poly.loop_indices:
+                    uv[li].uv = (uv[li].uv[0] * fit, uv[li].uv[1] * fit) if own else park
+            mesh.uv_layers.active = mesh.uv_layers["Palette"]
+            o.select_set(False)
+        self.nose_layout()
+
+    def nose_layout(self):
+        """
+        Third UV set, "Nose": the nose-art emblem's square (ArtSource/Decals) projected flat onto both sides of the
+        fuselage where ``self.nose_art`` = (z, y, size) puts it (Unity metres: how far toward the nose, how high, how
+        wide; each build script picks a clear spot, off the wing root, canopy and exhausts). u runs toward the nose on
+        both sides, so the emblem faces forward on each; v runs up. Only the body-coloured, sideways faces of the Body
+        part get it, so canopy, exhausts and team zone stay clear; every other face is parked far outside the 0..1
+        square, where the shader draws nothing.
+        """
+        objs = [o for o in self.objects if "col" in o.data.attributes]
+        skin = {i for i, (n, _) in enumerate(COLORS) if n in SKIN_KEYS}
+        at = getattr(self, "nose_art", None)
+        for o in objs:
+            o.data.uv_layers.new(name="Nose")
+        if at:
+            zc, yc, size = at
+            print(f"[{self.name.lower()}] nose art: {size:.2f} m square at {zc:.2f} m (nose), {yc:.2f} m (up)")
+        else:
+            print(f"[{self.name.lower()}] no nose art spot (Model.nose_art)")
+        for o in objs:
+            mw = o.matrix_world
+            nmw = mw.to_3x3().inverted().transposed()
+            cols = o.data.attributes["col"].data
+            layer = o.data.uv_layers["Nose"].data
+            body = o.name.startswith("Body")
+            for poly in o.data.polygons:
+                n = (nmw @ poly.normal).normalized()  # Blender axes: x right, y nose, z up
+                ok = at and body and cols[poly.index].value in skin and abs(n.x) > 0.3
+                for li in poly.loop_indices:
+                    if ok:
+                        p = mw @ o.data.vertices[o.data.loops[li].vertex_index].co
+                        layer[li].uv = ((p.y - zc) / size + 0.5, (p.z - yc) / size + 0.5)
+                    else:
+                        layer[li].uv = NOSE_PARK
+            o.data.uv_layers.active = o.data.uv_layers["Palette"]
+            o.data.uv_layers["Palette"].active_render = True
 
     def export(self, fbx_path, blend_path):
         tag = "[" + self.name.lower() + "]"

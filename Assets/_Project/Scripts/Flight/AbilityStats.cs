@@ -19,6 +19,11 @@ namespace WingingIt.Flight
         /// <summary>Whether the ability can start right now (alive, off cooldown and not active are checked already).</summary>
         public virtual bool CanActivate(PlaneAbility ability) => true;
         public abstract void Begin(PlaneAbility ability);
+        /// <summary>
+        /// Puts a running effect back after a saved or server state is restored (<see cref="PlaneAbility.RestoreState"/>):
+        /// <see cref="Begin"/> without its one-off actions. The plane's own state brings back what it carries itself.
+        /// </summary>
+        public virtual void Resume(PlaneAbility ability) => Begin(ability);
         /// <summary>Called every physics step while active, after <see cref="Begin"/>.</summary>
         public virtual void Tick(PlaneAbility ability, float dt) { }
         /// <summary>Undoes everything <see cref="Begin"/> did. Also called when the plane dies, respawns or changes class.</summary>

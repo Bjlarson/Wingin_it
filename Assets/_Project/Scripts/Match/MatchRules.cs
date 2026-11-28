@@ -10,7 +10,10 @@ namespace WingingIt.Match
         Menu,
         /// <summary>Picking a class. The world is frozen.</summary>
         ClassSelect,
-        /// <summary>Everyone is in place, frozen, while 3-2-1 counts down (real time).</summary>
+        /// <summary>
+        /// Everyone is in place, frozen, while 3-2-1 counts down (real time); first, for a ground start, the camera's
+        /// flyover of the takeoff file (<see cref="MatchClock.InIntro"/>).
+        /// </summary>
         Countdown,
         /// <summary>The match clock runs (game time) and kills score.</summary>
         Playing,
@@ -36,6 +39,10 @@ namespace WingingIt.Match
         /// <summary>Seconds of play. Read when the match starts, so changing it mid-match doesn't move the clock.</summary>
         public float MatchLength { get; set; }
         public float CountdownLength { get; set; }
+        /// <summary>Seconds of flyover before the 3-2-1 (part of the countdown phase). Read when the countdown starts.</summary>
+        public float IntroLength { get; set; }
+        /// <summary>The countdown's opening flyover: the countdown phase with more than <see cref="CountdownLength"/> left.</summary>
+        public bool InIntro => Phase == MatchPhase.Countdown && TimeLeft > CountdownLength;
 
         /// <summary>Menu → class select (a game mode was confirmed). False (and no change) from any other phase.</summary>
         public bool OpenClassSelect() => Move(MatchPhase.Menu, MatchPhase.ClassSelect);
@@ -48,7 +55,7 @@ namespace WingingIt.Match
         {
             if (!Move(MatchPhase.ClassSelect, MatchPhase.Countdown))
                 return false;
-            TimeLeft = CountdownLength;
+            TimeLeft = Math.Max(0f, IntroLength) + CountdownLength;
             if (TimeLeft <= 0f)
                 StartPlaying();
             return true;

@@ -233,6 +233,8 @@ def build():
         build_edge("EdgeVerticalStabilizer", [vstab_stub()]),
     ])
     model.add_blur(build_prop_disc())
+    model.nose_art = (1.72, 0.34, 0.64)  # above the wing root, under the windscreen, behind the exhausts
+    model.skin_layout()
     model.export(FBX_PATH, BLEND_PATH)
 
 

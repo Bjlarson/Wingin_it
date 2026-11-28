@@ -10,6 +10,9 @@ namespace WingingIt.Flight
     /// swept as small spheres, and damage the part they hit through <see cref="PlaneHealth"/>.
     /// Ammo is unlimited; holding the trigger builds heat until the guns lock up for a moment.
     /// With a Critical body (<see cref="BodyDamageState"/>) the guns can also jam for a moment while firing.
+    /// On a network client (<see cref="SimRole"/> not Authority) the bullets are only for show: they stop at what they
+    /// hit but damage nothing, and spark only off the ground; the server's hits come back through
+    /// <see cref="ReportServerHit"/>. Jams, and someone else's trigger, come from the server (<see cref="ApplyServerState"/>).
     /// </summary>
     [DefaultExecutionOrder(10)] // after PlaneController, so shots leave from this step's pose
     [RequireComponent(typeof(PlaneController))]
@@ -17,6 +20,7 @@ namespace WingingIt.Flight
     {
         const int MaxShotsPerStep = 8;
         static readonly RaycastHit[] HitBuffer = new RaycastHit[16];
+        static readonly List<RewoundPlane> RewoundBuffer = new();
         static GunStats _fallbackStats;
 
         [Tooltip("Bullet spawn points. Each sits under the wing PlanePart that carries it; a lost wing silences its guns.")]
@@ -48,6 +52,8 @@ namespace WingingIt.Flight
         float _coolDelay;
         float _jamTimeLeft;
         int _nextMuzzle;
+        bool _serverFiring, _serverJammed, _serverOverheated;
+        PlaneCast _castRewound;
 
         /// <summary>Raised once per bullet fired.</summary>
         public event Action<PlaneGuns> Fired;
@@ -68,6 +74,13 @@ namespace WingingIt.Flight
         /// <summary>False while the match has weapons off (<see cref="PlaneController.WeaponsOff"/>).</summary>
         public bool IsEquipped => !_plane.WeaponsOff;
         public int GunCount => muzzles != null ? muzzles.Length : 0;
+        /// <summary>Network client: bullets that hit a plane here, which only the server could make count.</summary>
+        public int PredictedHits { get; private set; }
+        /// <summary>
+        /// Network server: tests our bullets against other planes where our pilot saw them (lag compensation). Unset,
+        /// they're tested where the planes are.
+        /// </summary>
+        public IHitRewind Rewind { get; set; }
 
         /// <summary>Guns on wings that haven't been shot off.</summary>
         public int ActiveGunCount
@@ -123,9 +136,41 @@ namespace WingingIt.Flight
             IsOverheated = false;
             _shotCooldown = 0f;
             _jamTimeLeft = 0f;
+            _serverFiring = _serverJammed = _serverOverheated = false;
             foreach (var flash in _flashes)
                 flash?.Hide();
         }
+
+        /// <summary>
+        /// Network client: the guns as the server last had them. Someone else's plane takes it whole (its trigger
+        /// included). Our own predicts its trigger and heat from its own input, so it only takes the server's jams and
+        /// overheats and any heat that has drifted.
+        /// </summary>
+        public void ApplyServerState(float heat, bool overheated, bool jammed, bool firing)
+        {
+            if (_plane.Role == SimRole.Interpolated)
+            {
+                Heat = heat;
+                IsOverheated = overheated;
+                _serverFiring = firing;
+                return;
+            }
+            if (Mathf.Abs(heat - Heat) > 0.1f)
+                Heat = heat;
+            // Only as each starts there: the snapshots saying so arrive late, after ours may have cleared already.
+            if (overheated && !_serverOverheated)
+                IsOverheated = true;
+            _serverOverheated = overheated;
+            if (jammed && !_serverJammed && !IsJammed)
+            {
+                _jamTimeLeft = Stats.jamDuration;
+                Jammed?.Invoke(this);
+            }
+            _serverJammed = jammed;
+        }
+
+        /// <summary>Network client: the server says one of our bullets hit <paramref name="target"/>.</summary>
+        public void ReportServerHit(PlaneHealth target, PartDamageInfo info) => HitPlane?.Invoke(this, target, info);
 
         bool IsGunActive(int i) => muzzles[i] != null && (_muzzleParts[i] == null || !_muzzleParts[i].IsDestroyed);
 
@@ -153,12 +198,13 @@ namespace WingingIt.Flight
         void UpdateTrigger(GunStats s, float dt)
         {
             int guns = ActiveGunCount;
-            bool wantsFire = _plane.IsAlive && IsEquipped && _plane.CurrentInput.FireGuns;
+            bool trigger = _plane.Role == SimRole.Interpolated ? _serverFiring : _plane.CurrentInput.FireGuns;
+            bool wantsFire = _plane.IsAlive && IsEquipped && trigger;
             if (_jamTimeLeft > 0f)
                 _jamTimeLeft -= dt;
             IsFiring = wantsFire && !IsOverheated && !IsJammed && guns > 0;
 
-            if (IsFiring && _health != null && _health.BodyState == BodyDamageState.Critical &&
+            if (IsFiring && _plane.Role == SimRole.Authority && _health != null && _health.BodyState == BodyDamageState.Critical &&
                 UnityEngine.Random.value < s.criticalJamChancePerSecond * dt)
             {
                 _jamTimeLeft = s.jamDuration;
@@ -284,6 +330,45 @@ namespace WingingIt.Flight
         {
             best = default;
             float radius = Stats.bulletRadius;
+            bool found = TryHitNow(origin, dir, distance, radius, null, out best);
+            if (CombatTuning.HitboxPad > 0f && TryPaddedPlaneHit(origin, dir, radius + CombatTuning.HitboxPad, found ? best.distance : distance, null, out var padded))
+            {
+                best = padded;
+                found = true;
+            }
+            if (Rewind != null && TryRewoundHit(origin, dir, found ? best.distance : distance, radius, out var rewound))
+            {
+                best = rewound;
+                found = true;
+            }
+            return found;
+        }
+
+        /// <summary>The bullet's path tested against each rewound plane as the shooter saw it (<see cref="HitRewind.CastRewound"/>).</summary>
+        bool TryRewoundHit(Vector3 origin, Vector3 dir, float distance, float radius, out RaycastHit best) =>
+            HitRewind.CastRewound(Rewind, origin, dir, distance, HitRewind.PlaneReach + radius + CombatTuning.HitboxPad,
+                RewoundBuffer, _castRewound ??= CastAgainst, out best);
+
+        /// <summary>One rewound plane's hitboxes only, padded when the Big hitbox test is on.</summary>
+        bool CastAgainst(Vector3 origin, Vector3 dir, float distance, PlaneController only, out RaycastHit hit)
+        {
+            float radius = Stats.bulletRadius;
+            bool found = TryHitNow(origin, dir, distance, radius, only, out hit);
+            if (CombatTuning.HitboxPad > 0f && TryPaddedPlaneHit(origin, dir, radius + CombatTuning.HitboxPad, found ? hit.distance : distance, only, out var padded))
+            {
+                hit = padded;
+                found = true;
+            }
+            return found;
+        }
+
+        /// <summary>
+        /// A cast against the world as it is. With <paramref name="only"/> it counts nothing but that plane; without, it
+        /// counts everything but our own plane and the planes <see cref="Rewind"/> tests rewound.
+        /// </summary>
+        bool TryHitNow(Vector3 origin, Vector3 dir, float distance, float radius, PlaneController only, out RaycastHit best)
+        {
+            best = default;
             int count = radius > 0f
                 ? Physics.SphereCastNonAlloc(origin, radius, dir, HitBuffer, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 : Physics.RaycastNonAlloc(origin, dir, HitBuffer, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
@@ -292,8 +377,8 @@ namespace WingingIt.Flight
             for (int i = 0; i < count; i++)
             {
                 var hit = HitBuffer[i];
-                if (hit.collider.transform.IsChildOf(transform))
-                    continue; // our own plane
+                if (hit.collider.transform.IsChildOf(transform) || !Counts(hit.collider, only))
+                    continue; // our own plane, or one tested elsewhere
                 if (hit.distance <= 0f)
                     hit.point = origin; // started inside it (the target moved into the bullet)
                 if (!found || hit.distance < best.distance)
@@ -302,16 +387,13 @@ namespace WingingIt.Flight
                     found = true;
                 }
             }
-            if (CombatTuning.HitboxPad > 0f && TryPaddedPlaneHit(origin, dir, radius + CombatTuning.HitboxPad, found ? best.distance : distance, out var padded))
-            {
-                best = padded;
-                found = true;
-            }
             return found;
         }
 
+        bool Counts(Collider collider, PlaneController only) => HitRewind.Counts(Rewind, collider, only);
+
         /// <summary>The Big hitbox test: a fatter cast that only counts plane parts, nearer than anything the real one hit.</summary>
-        bool TryPaddedPlaneHit(Vector3 origin, Vector3 dir, float radius, float distance, out RaycastHit best)
+        bool TryPaddedPlaneHit(Vector3 origin, Vector3 dir, float radius, float distance, PlaneController only, out RaycastHit best)
         {
             best = default;
             int count = Physics.SphereCastNonAlloc(origin, radius, dir, HitBuffer, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
@@ -319,7 +401,7 @@ namespace WingingIt.Flight
             for (int i = 0; i < count; i++)
             {
                 var hit = HitBuffer[i];
-                if (hit.collider.transform.IsChildOf(transform) || !PlanePart.TryGetFromCollider(hit.collider, out _))
+                if (hit.collider.transform.IsChildOf(transform) || !PlanePart.TryGetFromCollider(hit.collider, out _) || !Counts(hit.collider, only))
                     continue;
                 if (hit.distance <= 0f)
                     hit.point = origin;
@@ -335,6 +417,14 @@ namespace WingingIt.Flight
         void OnBulletHit(RaycastHit hit)
         {
             var health = hit.collider.GetComponentInParent<PlaneHealth>();
+            if (_plane.Role != SimRole.Authority)
+            {
+                if (health != null)
+                    PredictedHits++;
+                else
+                    Explosions.PlayBulletHit(hit, null);
+                return;
+            }
             if (health != null && PlanePart.TryGetFromCollider(hit.collider, out var part))
             {
                 Explosions.PlayBulletHit(hit, health); // before the damage: a killing shot still sparks, not glances

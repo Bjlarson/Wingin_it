@@ -157,7 +157,8 @@ Twelve puffy **cloud banks** at mid-altitude give cover. Each is a `CloudBank`: 
 - **Kept clear:** no cloud reaches into home AA range (or attackers could camp a field from inside one), covers a landmark top, hides a landmark from mid-map, sits on an air spawn, or crosses an approach lane.
 - **Feedback:** the screen washes out white the deeper the camera is in cloud. A label says **IN CLOUD: HIDDEN FROM LOCKS AND AA** when you're deep enough, or **CLOUD EDGE: STILL VISIBLE**.
 - **Tested** (`IslandSceneTests`, `CloudCoverTests`, plus cloud cases in the missile and AA tests): mirrored pairs; the middle of every bank hides a plane; 60 m+ of room under every puff; no cloud in home AA range; every fight area has a cloud within 10 s at Fighter cruise; landmarks, spawns and lanes clear. Missile locks fail through 120 m of cloud but not through a 30 m wisp; a missile loses a target that flies into cloud; AA never targets an enemy circling inside one.
-- **Later:** drifting clouds, real volumetric art (Phase 11), and bots using clouds to break locks and hide (Phase 5: `CloudCover.CanSee` / `IsHidden` are ready).
+- **Drifting (2026-10-31):** the banks now drift with the wind, wrap round the map, sway together and apart, and shrink out of the keep-out zones, two to a lane; the layout above sets each bank's lane, and the "kept clear" rules hold at every moment. The cover-nearby and landmark-in-view rules became "nearly all the time". See [living-world](../03-Art/living-world.md#3-clouds-that-move-clump-and-float-through-the-level).
+- **Later:** real volumetric art (Phase 11), and bots using clouds to break locks and hide (Phase 5: `CloudCover.CanSee` / `IsHidden` are ready).
 - **Needs a hands-on flight:** is 40 m the right depth? Are the clouds too easy a missile escape? Is the whiteout too blinding to fight in?
 
 ### Boundary (built, 2026-10-16)

@@ -8,6 +8,7 @@ using WingingIt.Flight;
 using WingingIt.Input;
 using WingingIt.Maps;
 using WingingIt.Match;
+using WingingIt.Profile;
 using WingingIt.Settings;
 using WingingIt.UI;
 using WingingIt.World;
@@ -43,6 +44,7 @@ namespace WingingIt.Tests
         IEnumerator StartPlaying(int cls = 0, float matchLength = 300f)
         {
             _match.CountdownLength = 0.2f;
+            _match.IntroLength = 0f;
             _match.MatchLength = matchLength;
             _match.OpenClassSelect();
             _match.SelectClass(cls);
@@ -185,18 +187,67 @@ namespace WingingIt.Tests
             Assert.AreEqual(MatchPhase.Countdown, _match.Phase);
             Assert.AreEqual(0f, Time.timeScale, "frozen for the countdown");
             Assert.AreEqual(15, _roster.Bots.Count, "the bots are in place for the countdown");
+            Assert.IsTrue(_match.InIntro, "the flyover plays before the 3-2-1");
+            Assert.AreEqual(16, _match.Lineup.Count, "everyone parked in the takeoff files");
+            foreach (var plane in PlaneController.All)
+            {
+                Assert.IsTrue(plane.IsGrounded, $"{plane.name} is parked");
+                var home = Airfield.HomeOf(plane.Team);
+                Assert.IsTrue(Enumerable.Range(0, Airfield.RunwaySpawnSlots).Any(s => Vector3.Distance(Flat(home.RunwaySpawnSlot(s).position), Flat(plane.Position)) < 1f),
+                    $"{plane.name} is in its home's takeoff file");
+                Assert.IsTrue(home.IsOverRunway(plane.Position), $"{plane.name} is on the runway");
+            }
+            foreach (int team in new[] { 0, 1 })
+            {
+                var home = Airfield.HomeOf(team);
+                var file = PlaneController.All.Where(p => p.Team == team)
+                    .OrderBy(p => Vector3.Dot(p.Position, home.RunwayDirection)).ToList(); // back to front
+                for (int i = 1; i < file.Count; i++)
+                    Assert.LessOrEqual(file[i - 1].Stats.maxSpeed, file[i].Stats.maxSpeed,
+                        $"team {team}: {file[i - 1].name} ({file[i - 1].Stats.displayName}) is behind {file[i].name} ({file[i].Stats.displayName})");
+            }
             Vector3 frozen = _roster.Bots[0].transform.position;
             yield return null;
             Assert.AreEqual(frozen, _roster.Bots[0].transform.position);
 
             float t = Time.realtimeSinceStartup;
-            while (_match.Phase == MatchPhase.Countdown && Time.realtimeSinceStartup - t < 3f)
+            while (_match.Phase == MatchPhase.Countdown && Time.realtimeSinceStartup - t < _match.IntroLength + 3f)
                 yield return null;
             Assert.AreEqual(MatchPhase.Playing, _match.Phase);
             Assert.AreEqual(1f, Time.timeScale);
+            Assert.AreEqual(1f, _player.Throttle, "full throttle at GO");
             Assert.IsTrue(_player.GetComponent<PlayerFlightInput>().enabled);
             Assert.IsNotNull(Object.FindAnyObjectByType<FlightHUD>(), "flight HUD back");
             Assert.AreEqual(16, _match.Score.Pilots.Count, "everyone on the scoreboard");
+
+            t = Time.time;
+            while (Time.time - t < 8f)
+                yield return null;
+            foreach (var pilot in _match.Score.Pilots)
+                Assert.AreEqual(0, pilot.Deaths, $"{pilot.Name} crashed in the opening takeoff");
+        }
+
+        [UnityTest]
+        public IEnumerator Respawns_InTheAirOverHome_FacingTheMapsMiddle_ClearOfTheGround()
+        {
+            yield return StartPlaying();
+            Airfield home = Airfield.HomeOf(0), enemy = Airfield.HomeOf(1);
+            Vector3 middle = (home.transform.position + enemy.transform.position) * 0.5f;
+            Transform spawn = home.AirSpawn;
+            Assert.AreEqual(SpawnRules.AirSpawnLead, Flat(spawn.position - home.transform.position).magnitude, 1f, "over the field");
+            Assert.Less(Vector3.Angle(spawn.forward, Flat(middle - home.transform.position)), 1f, "level, facing the middle");
+            Assert.GreaterOrEqual(spawn.position.y, home.transform.position.y + SpawnRules.AirSpawnHeight - 0.01f, "high over the field");
+            Assert.GreaterOrEqual(spawn.position.y, SpawnRules.HighestPointNear(new Vector2(spawn.position.x, spawn.position.z),
+                SpawnRules.ClearanceRadius) + SpawnRules.AirSpawnClearance - 0.01f, "clear of the ground round it");
+
+            _player.Crash(_player.Position);
+            var respawner = _player.GetComponent<PlaneRespawner>();
+            float t = Time.realtimeSinceStartup;
+            while (!_player.IsAlive && Time.realtimeSinceStartup - t < respawner.RespawnDelay + 3f)
+                yield return null;
+            Assert.IsTrue(_player.IsAlive, "back");
+            Assert.IsFalse(_player.IsGrounded, "in the air: only the opening is a takeoff");
+            Assert.Less(Vector3.Distance(_player.Position, spawn.position), 150f, "at the air spawn");
         }
 
         [UnityTest]
@@ -275,6 +326,43 @@ namespace WingingIt.Tests
             var east = PlaneController.All.First(p => p.Team == 1);
             east.GetComponent<PlaneHealth>().ApplyDamage(PlanePartType.Body, 10000f, east.Position, _player);
             Assert.AreEqual(0, _match.Score.TeamScore(0));
+        }
+
+        [UnityTest]
+        public IEnumerator TheMatchEnd_PaysThePlayerOnce_BasePlusScorePlusWin()
+        {
+            var profile = new PlayerProfile(null);
+            PlayerProfile.UseForTests(profile);
+            CoinRates.Current = CoinRates.Create(50, 10, 40);
+            try
+            {
+                yield return StartPlaying();
+                Assert.IsNull(_match.Payout, "nothing paid in play");
+                Assert.IsTrue(_match.AwardObjective(_player.Team, 130, "Supply drop", _player));
+                _match.EndMatch();
+                Assert.AreEqual(MatchPhase.Ended, _match.Phase);
+                Assert.AreEqual(new CoinPayout(50, 13, 40), _match.Payout);
+                Assert.AreEqual(103, profile.Coins);
+                Assert.AreEqual("racer", _match.UnlockedSkin?.id, "the first finished match unlocks the first-flight skin");
+                Assert.IsTrue(profile.Owns("racer"));
+                Assert.AreEqual(PlayerProfile.DefaultSkinId, profile.EquippedSkin, "unlocked, not put on");
+
+                _match.EndMatch(); // already over: no second payout
+                Assert.AreEqual(103, profile.Coins);
+
+                // the scoreboard's rewarded ad pays the match's coins once more
+                var ads = new FakeAdBackend();
+                Assert.IsTrue(_match.CoinDouble.Offered(ads));
+                Assert.IsTrue(_match.CoinDouble.Watch(profile, ads));
+                Assert.AreEqual(206, profile.Coins);
+                Assert.AreEqual(206, _match.CoinDouble.Total);
+                Assert.IsFalse(_match.CoinDouble.Watch(profile, ads));
+            }
+            finally
+            {
+                CoinRates.Current = null;
+                PlayerProfile.UseForTests(new PlayerProfile(null));
+            }
         }
 
         [UnityTest]

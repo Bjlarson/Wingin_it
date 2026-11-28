@@ -294,6 +294,8 @@ def build():
     ])
     model.add_blur(build_wing_prop_disc(-1))
     model.add_blur(build_wing_prop_disc(1))
+    model.nose_art = (2.55, 0.07, 0.9)  # ahead of the wing root, behind the armoured nose
+    model.skin_layout()
     model.export(FBX_PATH, BLEND_PATH)
 
 

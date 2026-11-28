@@ -30,6 +30,7 @@ namespace WingingIt.Tests
             _player = GameObject.Find("Player Plane").GetComponent<PlaneController>();
             _match.SetMode(new DominationMode());
             _match.CountdownLength = 0.2f;
+            _match.IntroLength = 0f;
             _match.OpenClassSelect();
             _match.SelectClass(0);
             float t = Time.realtimeSinceStartup;
@@ -85,15 +86,17 @@ namespace WingingIt.Tests
             var duties = new Dictionary<DominationDuty, float>();
             float parkedSeconds = 0f;
             Time.timeScale = 4f;
-            for (float t = 0f; t < Duration && _match.Phase == MatchPhase.Playing; t += Time.fixedDeltaTime)
+            // Frame by frame, not fixed step: an early win (every field held 30 s) freezes time, and a fixed step would
+            // then never come to see the match is over.
+            for (float t = 0f; t < Duration && _match.Phase == MatchPhase.Playing; t += Time.deltaTime)
             {
-                yield return new WaitForFixedUpdate();
+                yield return null;
                 foreach (var b in BotBrain.All)
                 {
                     duties.TryGetValue(b.DominationDuty, out float s);
-                    duties[b.DominationDuty] = s + Time.fixedDeltaTime;
+                    duties[b.DominationDuty] = s + Time.deltaTime;
                     if (b.State == BotState.Capture)
-                        parkedSeconds += Time.fixedDeltaTime;
+                        parkedSeconds += Time.deltaTime;
                 }
             }
             Time.timeScale = 1f;

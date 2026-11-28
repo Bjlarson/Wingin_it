@@ -8,8 +8,9 @@ namespace WingingIt.Editor
 {
     /// <summary>
     /// Writes <c>Maps/ModePieceKit.asset</c>, the assets <see cref="ModePieceBuilder"/> spawns mode pieces from: the
-    /// airfield prefab, the light AA tuning, the markers pack's gate pylon (greybox without it) and the banner stand's
-    /// materials. Run by the scene builders before they place a <see cref="ModePieceBuilder"/>.
+    /// airfield prefab, the carrier (rebuilt here, <see cref="CarrierBuilder"/>), the light AA tuning, the markers pack's
+    /// gate pylon (greybox without it) and the banner stand's materials. Run by the scene builders before they place a
+    /// <see cref="ModePieceBuilder"/>.
     /// </summary>
     internal static class ModePieceKitBuilder
     {
@@ -25,6 +26,7 @@ namespace WingingIt.Editor
                 AssetDatabase.CreateAsset(kit, KitPath);
             }
             kit.airfieldPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(B.AirfieldPrefabPath);
+            kit.carrierPrefab = CarrierBuilder.Build(); // null without the carrier pack: sea fields fall back to the land one
             kit.lightAA = LightAAStats();
 
             var markers = MarkerModels.Load();

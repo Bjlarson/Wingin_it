@@ -158,6 +158,38 @@ namespace WingingIt.Editor
             return sky;
         }
 
+        /// <summary>The Frozen Lake's level (m): the south arm of the Frozen Valley's floor, flooded a little.</summary>
+        const float LakeLevel = 276f;
+
+        /// <summary>
+        /// The Frozen Valley's water (<see cref="MapWaterways"/>): a meltwater stream tumbling down the valley's south arm
+        /// from under the pass, into a long frozen lake on the floor just south of the Frozen Valley field (the field's
+        /// pad fills the floor beyond it). Traced along the floor's lowest line, so the carving stays shallow.
+        /// </summary>
+        internal static System.Collections.Generic.List<MapWaterways.Spec> Waterways() => new()
+        {
+            new MapWaterways.Spec
+            {
+                Name = "Frozen Valley Stream", HalfWidthFrom = 4.5f, HalfWidthTo = 7.5f, Wobble = 0.2f, MouthLevel = LakeLevel, Depth = 1.5f,
+                Path = new Vector2[]
+                {
+                    new(-760f, -860f), new(-796f, -824f), new(-832f, -792f), new(-868f, -756f), new(-882f, -711f), new(-882f, -666f),
+                    new(-886f, -621f), new(-909f, -580f), new(-918f, -536f), new(-918f, -490f), new(-936f, -446f), new(-954f, -400f),
+                    new(-954f, -356f), new(-955f, -300f), new(-958f, -265f),
+                },
+            },
+            new MapWaterways.Spec
+            {
+                Name = "Frozen Lake", HalfWidthFrom = 24f, HalfWidthTo = 27f, Wobble = 0.3f, Level = LakeLevel, Frozen = true, Depth = 4f,
+                Path = new Vector2[]
+                {
+                    new(-954f, -310f), new(-954f, -256f), new(-954f, -212f), new(-968f, -166f), new(-981f, -122f), new(-990f, -76f),
+                    new(-994f, -32f), new(-994f, 14f), new(-999f, 58f), new(-1004f, 104f), new(-1012f, 148f), new(-1012f, 194f),
+                    new(-1012f, 225f),
+                },
+            },
+        };
+
         /// <summary>Ridge after snowy ridge into the snow haze; the fog ends 3.4 km out, so the outskirts needn't reach far.</summary>
         internal static MapOutskirts Outskirts() => new()
         {

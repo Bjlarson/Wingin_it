@@ -24,6 +24,9 @@ EditorBuildSettings:
     path: Assets/_Project/Scenes/Maps/Map_MountainRange.unity
     guid: 1bcd57a33d504104dab59a6b2cdee4d4
   - enabled: 1
+    path: Assets/_Project/Scenes/NetTest.unity
+    guid: 059ec343845e255408e60d64f04775d2
+  - enabled: 1
     path: Assets/_Project/Scenes/FlightTest.unity
     guid: 0a17bc7ec65c70b4fb185ddd6c99d4e5
   m_configObjects:
